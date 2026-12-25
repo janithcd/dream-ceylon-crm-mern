@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import api from "../api/axios";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
@@ -23,21 +24,24 @@ const SupplierInvoiceRegister = ({ onOpenInvoice, reloadKey }) => {
     const [page, setPage] = useState(1);
     const [refreshKey, setRefreshKey] = useState(0);
     const [register, setRegister] = useState(empty);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [requestErrorMessage, setError] = useState("");
+    const requestKey = JSON.stringify([status, due, page, refreshKey, reloadKey]);
+    const { loading, finish: finishRequest } = useRequestProgress(requestKey);
+    const error = loading ? "" : requestErrorMessage;
+
     useEffect(() => {
-        let active = true;
-        setLoading(true); setError("");
-        api.get("/finance/costs/invoice-register", { params: { status, due, page } })
+        const controller = new AbortController();
+        api.get("/finance/costs/invoice-register", { signal: controller.signal, params: { status, due, page } })
             .then(({ data }) => {
-                if (!active) return;
+                if (controller.signal.aborted) return;
+                setError("");
                 if (page > Math.max(1, data.pages)) { setPage(Math.max(1, data.pages)); return; }
                 setRegister(data);
             })
-            .catch((err) => { if (active) setError(err.response?.data?.message || "Could not load supplier invoices."); })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [status, due, page, refreshKey, reloadKey]);
+            .catch((err) => { if (!controller.signal.aborted) setError(err.response?.data?.message || "Could not load supplier invoices."); })
+            .finally(() => { if (!controller.signal.aborted) finishRequest(); });
+        return () => controller.abort();
+    }, [status, due, page, refreshKey, reloadKey, finishRequest]);
     const changeStatus = (value) => { setStatus(value); setPage(1); if (value === "voided") setDue("all"); };
     const changeDue = (value) => { setDue(value); setPage(1); };
     const today = todayCalendarDate();

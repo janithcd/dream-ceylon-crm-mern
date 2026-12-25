@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FaHeart, FaSyncAlt } from "react-icons/fa";
@@ -49,22 +50,24 @@ const PostTripCare = () => {
             return params;
         }, { replace: true });
     };
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [requestErrorMessage, setError] = useState("");
+
+    const requestKey = JSON.stringify([filter, owner, page, reloadKey]);
+    const { loading, finish: finishRequest } = useRequestProgress(requestKey);
+    const error = loading ? "" : requestErrorMessage;
 
     useEffect(() => {
-        let active = true;
-        setLoading(true);
-        api.get("/bookings/post-trip-care", { params: { filter, owner, page } })
+        const controller = new AbortController();
+        api.get("/bookings/post-trip-care", { signal: controller.signal, params: { filter, owner, page } })
             .then(({ data: result }) => {
-                if (!active) return;
-                if (page > result.pages) { setPage(result.pages); return; }
+                if (controller.signal.aborted) return;
+                if (page > Math.max(1, result.pages)) { setPage(Math.max(1, result.pages)); return; }
                 setData(result); setError("");
             })
-            .catch((err) => { if (active) { setData(null); setError(err.response?.data?.message || "Could not load post-trip care."); } })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [filter, owner, page, reloadKey]);
+            .catch((err) => { if (!controller.signal.aborted) { setData(null); setError(err.response?.data?.message || "Could not load post-trip care."); } })
+            .finally(() => { if (!controller.signal.aborted) finishRequest(); });
+        return () => controller.abort();
+    }, [filter, owner, page, reloadKey, finishRequest]);
 
     const refresh = () => setReloadKey((value) => value + 1);
     const visibleData = data?.filter === filter && data?.owner === owner ? data : null;

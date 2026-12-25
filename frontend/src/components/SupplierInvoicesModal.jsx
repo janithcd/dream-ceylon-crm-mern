@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import { usePermissions } from "../context/PermissionContext";
@@ -14,7 +15,6 @@ const SupplierInvoicesModal = ({ costId, onClose, onSaved }) => {
     const endpoint = `/finance/costs/${costId}/invoices`;
     const [data, setData] = useState(null);
     const [page, setPage] = useState(1);
-    const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [status, setStatus] = useState("");
@@ -37,17 +37,19 @@ const SupplierInvoicesModal = ({ costId, onClose, onSaved }) => {
         setData(result);
         setForm((current) => current.supplierName || current.amount ? current : { ...current, currency: result.cost.currency });
     }, [endpoint, page]);
+    const { loading: loading, finish: finishInvoiceRequest } = useRequestProgress(JSON.stringify([endpoint, page]), true);
+
     useEffect(() => {
-        let active = true;
-        setLoading(true);
-        api.get(endpoint, { params: { page } }).then(({ data: result }) => {
-            if (!active) return;
+        const controller = new AbortController();
+        api.get(endpoint, { signal: controller.signal, params: { page } }).then(({ data: result }) => {
+            if (controller.signal.aborted) return;
+            setError("");
             setData(result);
             setForm((current) => current.supplierName || current.amount ? current : { ...current, currency: result.cost.currency });
-        }).catch((err) => { if (active) setError(err.response?.data?.message || "Could not load supplier invoices."); })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [endpoint, page]);
+        }).catch((err) => { if (!controller.signal.aborted) setError(err.response?.data?.message || "Could not load supplier invoices."); })
+            .finally(() => { if (!controller.signal.aborted) finishInvoiceRequest(); });
+        return () => controller.abort();
+    }, [endpoint, page, finishInvoiceRequest]);
     useEffect(() => {
         const previousFocus = document.activeElement, previousOverflow = document.body.style.overflow;
         document.body.style.overflow = "hidden";

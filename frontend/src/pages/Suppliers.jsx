@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useRef, useState } from "react";
 import { FaAddressBook, FaPlus } from "react-icons/fa";
 import api from "../api/axios";
@@ -19,31 +20,33 @@ const Suppliers = () => {
     const [form, setForm] = useState(blank);
     const [editing, setEditing] = useState(null);
     const [showForm, setShowForm] = useState(false);
-    const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState("");
+    const [requestErrorMessage, setError] = useState("");
     const [formError, setFormError] = useState("");
     const [success, setSuccess] = useState("");
     const [refreshKey, setRefreshKey] = useState(0);
     const [rateSupplier, setRateSupplier] = useState(null);
     const formRef = useRef(null);
 
+    const requestKey = JSON.stringify([applied, page, refreshKey]);
+    const { loading, finish: finishRequest } = useRequestProgress(requestKey);
+    const error = loading ? "" : requestErrorMessage;
+
     useEffect(() => {
-        let active = true;
-        setLoading(true);
-        setError("");
-        api.get("/suppliers", { params: { ...applied, page, limit: 20 } })
+        const controller = new AbortController();
+        api.get("/suppliers", { signal: controller.signal, params: { ...applied, page, limit: 20 } })
             .then(({ data }) => {
-                if (!active) return;
+                if (controller.signal.aborted) return;
+                setError("");
                 if (page > Math.max(1, data.pages)) { setPage(Math.max(1, data.pages)); return; }
                 setItems(data.items);
                 setPages(data.pages);
                 setTotal(data.total);
             })
-            .catch((err) => { if (active) setError(err.response?.data?.message || "Could not load suppliers."); })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [applied, page, refreshKey]);
+            .catch((err) => { if (!controller.signal.aborted) setError(err.response?.data?.message || "Could not load suppliers."); })
+            .finally(() => { if (!controller.signal.aborted) finishRequest(); });
+        return () => controller.abort();
+    }, [applied, page, refreshKey, finishRequest]);
 
     const open = (supplier = null) => {
         setForm(supplier ? editFields(supplier) : blank());

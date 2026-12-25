@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FaEdit, FaEnvelope, FaFilePdf, FaHistory, FaHotel, FaPlus, FaTrash } from "react-icons/fa";
@@ -46,7 +47,6 @@ const BookingHotelsModal = ({ booking, onClose, onChanged, onPrepareEmail, onPre
     const [hotelSearch, setHotelSearch] = useState("");
     const [hotelKeyword, setHotelKeyword] = useState("");
     const [hotelOptions, setHotelOptions] = useState([]);
-    const [hotelLoading, setHotelLoading] = useState(false);
     const [hotelError, setHotelError] = useState("");
     const [selectedHotelId, setSelectedHotelId] = useState("");
 
@@ -72,16 +72,17 @@ const BookingHotelsModal = ({ booking, onClose, onChanged, onPrepareEmail, onPre
         if (!loading && focusItemId) document.getElementById(`hotel-request-${focusItemId}`)?.scrollIntoView({ block: "nearest" });
     }, [loading, focusItemId]);
 
+    const { loading: hotelLoading, finish: finishHotelRequest } = useRequestProgress(JSON.stringify([showForm, canReadDirectory, hotelKeyword]), showForm && canReadDirectory);
+
     useEffect(() => {
         if (!showForm || !canReadDirectory) return;
-        let active = true;
-        setHotelLoading(true); setHotelError("");
-        api.get("/suppliers", { params: { category: "Hotel", status: "Active", keyword: hotelKeyword, limit: 50 } })
-            .then(({ data }) => { if (active) setHotelOptions(data.items || []); })
-            .catch((err) => { if (active) setHotelError(err.response?.data?.message || "Could not load the hotel directory."); })
-            .finally(() => { if (active) setHotelLoading(false); });
-        return () => { active = false; };
-    }, [showForm, canReadDirectory, hotelKeyword]);
+        const controller = new AbortController();
+        api.get("/suppliers", { signal: controller.signal, params: { category: "Hotel", status: "Active", keyword: hotelKeyword, limit: 50 } })
+            .then(({ data }) => { if (!controller.signal.aborted) { setHotelError(""); setHotelOptions(data.items || []); } })
+            .catch((err) => { if (!controller.signal.aborted) setHotelError(err.response?.data?.message || "Could not load the hotel directory."); })
+            .finally(() => { if (!controller.signal.aborted) finishHotelRequest(); });
+        return () => controller.abort();
+    }, [showForm, canReadDirectory, hotelKeyword, finishHotelRequest]);
 
     const confirmedCount = stays.filter((stay) => stay.status === "Confirmed").length;
     const requestedCount = stays.filter((stay) => stay.status === "Requested").length;
