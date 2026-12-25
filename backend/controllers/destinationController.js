@@ -1,3 +1,4 @@
+const { readCatalogQuery, pickCatalogUpdate, sendCatalogError } = require("../utils/catalogRequest");
 const Destination = require("../models/Destination");
 
 
@@ -44,10 +45,7 @@ const createDestination = async (req, res) => {
 
         res.status(201).json(destination);
     } catch (error) {
-        res.status(500).json({
-            message: "Server error",
-            error: error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -61,7 +59,7 @@ const getDestinations = async (req, res) => {
             isPopular,
             page = 1,
             limit = 10,
-        } = req.query;
+        } = readCatalogQuery(req.query, 10);
 
         const query = {};
 
@@ -88,8 +86,8 @@ const getDestinations = async (req, res) => {
             query.isPopular = isPopular === "true";
         }
 
-        const pageNumber = Number(page);
-        const pageSize = Number(limit);
+        const pageNumber = page;
+        const pageSize = limit;
 
         const totalDestinations = await Destination.countDocuments(query);
 
@@ -105,10 +103,7 @@ const getDestinations = async (req, res) => {
             totalDestinations,
         });
     } catch (error) {
-        res.status(500).json({
-            message: "Server error",
-            error: error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -125,10 +120,7 @@ const getDestinationById = async (req, res) => {
 
         res.status(200).json(destination);
     } catch (error) {
-        res.status(500).json({
-            message: "Server error",
-            error: error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -145,7 +137,7 @@ const updateDestination = async (req, res) => {
 
         const updatedDestination = await Destination.findByIdAndUpdate(
             req.params.id,
-            req.body,
+            { $set: pickCatalogUpdate(req.body, ["name", "province", "category", "shortDescription", "description", "imageUrl", "bestFor", "isPopular", "status"]) },
             {
                 new: true,
                 runValidators: true,
@@ -154,10 +146,7 @@ const updateDestination = async (req, res) => {
 
         res.status(200).json(updatedDestination);
     } catch (error) {
-        res.status(500).json({
-            message: "Server error",
-            error: error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -178,10 +167,7 @@ const deleteDestination = async (req, res) => {
             message: "Destination deleted successfully",
         });
     } catch (error) {
-        res.status(500).json({
-            message: "Server error",
-            error: error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 

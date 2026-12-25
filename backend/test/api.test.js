@@ -98,3 +98,22 @@ test("an inactive admin cannot use an otherwise valid JWT", async t => {
     const token = jwt.sign({ id: "507f1f77bcf86cd799439011" }, process.env.JWT_SECRET);
     assert.equal((await request("/api/bookings", { headers: { Authorization: `Bearer ${token}` } })).status, 403);
 });
+
+test("catalog routes reject ambiguous filters, non-integer pagination and oversized search before database access", async () => {
+    for (const path of ["/api/public/destinations?keyword=a&keyword=b", "/api/public/packages?category%5B%24ne%5D=x", "/api/public/vehicles?limit=1.5", `/api/public/destinations?keyword=${"x".repeat(121)}`]) {
+        const response = await request(path);
+        assert.equal(response.status, 400, path);
+        assert.equal((await response.json()).error, undefined);
+    }
+});
+
+test("unsupported token algorithms and malformed identities are rejected before database lookup", async t => {
+    const lookup = t.mock.method(Admin, "findById", () => { throw new Error("Unexpected lookup"); });
+    const tokens = [jwt.sign({ id: "507f1f77bcf86cd799439011" }, process.env.JWT_SECRET, { algorithm: "HS384" }),
+        jwt.sign({ id: "invalid-mongo-id" }, process.env.JWT_SECRET)];
+    for (const token of tokens) {
+        const response = await request("/api/bookings", { headers: { Authorization: `Bearer ${token}` } });
+        assert.equal(response.status, 401);
+    }
+    assert.equal(lookup.mock.callCount(), 0);
+});

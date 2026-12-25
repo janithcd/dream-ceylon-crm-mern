@@ -94,7 +94,7 @@ const SupplierInvoicesModal = ({ costId, onClose, onSaved }) => {
             }
             const { data: created } = await api.post(endpoint, form);
             try { await uploadFile(created.invoice, file); }
-            catch (err) { throw new Error(`Invoice details were saved, but the file was not attached. Select Attach file on that invoice. ${err.response?.data?.message || ""}`); }
+            catch (err) { throw new Error(`Invoice details were saved, but the file was not attached. Select Attach file on that invoice. ${err.response?.data?.message || ""}`, { cause: err }); }
             setForm({ ...blank(), currency: data.cost.currency }); setFile(null);
             if (fileRef.current) fileRef.current.value = "";
         }, "Invoice and file saved. Review the document before approving it.");
