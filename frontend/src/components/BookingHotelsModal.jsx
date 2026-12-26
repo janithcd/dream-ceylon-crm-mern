@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FaEdit, FaEnvelope, FaFilePdf, FaHistory, FaHotel, FaPlus, FaTrash } from "react-icons/fa";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
 import { getHotelNightCoverage } from "../utils/hotelNightCoverage";
 import { notifySupplierConfirmationsChanged } from "../utils/supplierEvents";

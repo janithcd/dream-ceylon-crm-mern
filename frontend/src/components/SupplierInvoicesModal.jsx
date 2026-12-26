@@ -1,7 +1,7 @@
 import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, todayCalendarDate } from "../utils/calendarDate";
 
 const MAX_BYTES = 5 * 1024 * 1024;

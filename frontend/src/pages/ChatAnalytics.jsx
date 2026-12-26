@@ -1,3 +1,4 @@
+import { deferRead, useLatestRead } from "../hooks/useLatestRead";
 import {
     useCallback,
     useEffect,
@@ -37,7 +38,7 @@ import {
 } from "recharts";
 
 import api from "../api/axios";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 
 import "../styles/chat-analytics.css";
 
@@ -275,12 +276,14 @@ const ChatAnalytics = () => {
             ]
         );
 
+    const [beginAnalyticsRead, cancelAnalyticsRead] = useLatestRead();
     const fetchAnalytics =
         useCallback(
             async ({
                        refresh =
                        false,
                    } = {}) => {
+                const signal = beginAnalyticsRead();
                 if (!canView) {
                     setLoading(
                         false
@@ -306,13 +309,13 @@ const ChatAnalytics = () => {
 
                     const response =
                         await api.get(
-                            "/chat-conversations/analytics",
-                            {
+                            "/chat-conversations/analytics", { signal,
                                 params: {
                                     days,
                                 },
                             }
                         );
+                    if (signal.aborted) return;
 
                     setAnalytics(
                         response.data ||
@@ -321,6 +324,7 @@ const ChatAnalytics = () => {
                 } catch (
                     requestError
                     ) {
+                    if (signal.aborted) return;
                     setError(
                         requestError
                             .response
@@ -333,26 +337,19 @@ const ChatAnalytics = () => {
                         "Failed to load AI conversation analytics."
                     );
                 } finally {
-                    setLoading(
-                        false
-                    );
+                    if (!signal.aborted) {
+                        setLoading(
+                            false
+                        );
 
-                    setRefreshing(
-                        false
-                    );
+                        setRefreshing(
+                            false
+                        );
+                    }
                 }
-            },
-            [
-                canView,
-                days,
-            ]
-        );
+            }, [canView, days, beginAnalyticsRead]);
 
-    useEffect(() => {
-        void fetchAnalytics();
-    }, [
-        fetchAnalytics,
-    ]);
+    useEffect(() => deferRead(fetchAnalytics, cancelAnalyticsRead), [fetchAnalytics, cancelAnalyticsRead]);
 
     if (!admin) {
         return (

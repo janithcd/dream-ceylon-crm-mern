@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FaCopy, FaPlus, FaTrash } from "react-icons/fa";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 
 const BookingTravelersModal = ({ bookingId, onClose, onChanged }) => {
     const { hasPermission } = usePermissions();

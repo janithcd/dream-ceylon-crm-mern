@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FaCar, FaEdit, FaHistory, FaPlus, FaTrash } from "react-icons/fa";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, toCalendarDateInput } from "../utils/calendarDate";
 import { notifySupplierConfirmationsChanged } from "../utils/supplierEvents";
 

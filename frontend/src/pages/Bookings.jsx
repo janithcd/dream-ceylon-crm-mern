@@ -1,5 +1,6 @@
+import { deferRead, useLatestRead } from "../hooks/useLatestRead";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
     FaBell,
@@ -36,7 +37,7 @@ import HotelRoomingModal from "../components/HotelRoomingModal";
 import TripIssuesModal from "../components/TripIssuesModal";
 import { exportToCsv } from "../utils/csvExport";
 import PermissionGuard from "../components/PermissionGuard";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { notifySupplierConfirmationsChanged } from "../utils/supplierEvents";
 import { notifyPaymentAttentionChanged } from "../utils/paymentEvents";
 import { notifyHandoverChanged } from "../utils/handoverEvents";
@@ -133,36 +134,46 @@ const Bookings = () => {
         "Refunded",
     ];
 
-    const fetchInquiries = async () => {
+    const [beginInquiriesRead, cancelInquiriesRead] = useLatestRead();
+    const fetchInquiries = useCallback(async () => {
+        const signal = beginInquiriesRead();
         try {
-            const response = await api.get("/inquiries", {
+            const response = await api.get("/inquiries", { signal,
                 params: {
                     limit: 100,
                 },
             });
+            if (signal.aborted) return;
 
             setInquiries(response.data.inquiries || []);
         } catch (err) {
+            if (signal.aborted) return;
             console.error("Failed to load inquiries", err);
         }
-    };
+    }, [beginInquiriesRead]);
 
-    const fetchPackages = async () => {
+    const [beginPackagesRead, cancelPackagesRead] = useLatestRead();
+    const fetchPackages = useCallback(async () => {
+        const signal = beginPackagesRead();
         try {
-            const response = await api.get("/packages", {
+            const response = await api.get("/packages", { signal,
                 params: {
                     limit: 100,
                     status: "Active",
                 },
             });
+            if (signal.aborted) return;
 
             setPackages(response.data.packages || []);
         } catch (err) {
+            if (signal.aborted) return;
             console.error("Failed to load packages", err);
         }
-    };
+    }, [beginPackagesRead]);
 
-    const fetchBookings = async () => {
+    const [beginBookingsRead, cancelBookingsRead] = useLatestRead();
+    const fetchBookings = useCallback(async () => {
+        const signal = beginBookingsRead();
         try {
             setLoading(true);
             setError("");
@@ -188,7 +199,8 @@ const Bookings = () => {
                 params.vehicleType = vehicleType;
             }
 
-            const response = await api.get("/bookings", { params });
+            const response = await api.get("/bookings", { signal, params });
+            if (signal.aborted) return;
 
             const results = response.data.bookings || [];
             setBookings(results);
@@ -202,21 +214,22 @@ const Bookings = () => {
             setTotalPages(response.data.totalPages || 1);
             setTotalBookings(response.data.totalBookings || 0);
         } catch (err) {
+            if (signal.aborted) return;
             setError(err.response?.data?.message || "Failed to load bookings");
         } finally {
-            setLoading(false);
+            if (!signal.aborted) {
+                setLoading(false);
+            }
         }
-    };
+    }, [page, keyword, bookingStatus, paymentStatus, vehicleType, initialKeyword, beginBookingsRead]);
 
     useEffect(() => {
-        if (hasPermission("inquiry.view")) fetchInquiries();
-        fetchPackages();
-    }, [hasPermission]);
+        const cancelInquiries = hasPermission("inquiry.view") ? deferRead(fetchInquiries, cancelInquiriesRead) : cancelInquiriesRead;
+        const cancelPackages = deferRead(fetchPackages, cancelPackagesRead);
+        return () => { cancelInquiries(); cancelPackages(); };
+    }, [hasPermission, fetchInquiries, fetchPackages, cancelInquiriesRead, cancelPackagesRead]);
 
-    useEffect(() => {
-        fetchBookings();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [page, keyword, bookingStatus, paymentStatus, vehicleType]);
+    useEffect(() => deferRead(fetchBookings, cancelBookingsRead), [fetchBookings, cancelBookingsRead]);
 
 
     const formatMoney = (amount, currency = "USD") => {

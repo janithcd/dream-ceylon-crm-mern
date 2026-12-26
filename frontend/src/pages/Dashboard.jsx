@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { formatCalendarDate } from "../utils/calendarDate";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -152,30 +153,34 @@ const Dashboard = () => {
     const navigate = useNavigate();
 
     const [stats, setStats] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [refreshKey, setRefreshKey] = useState(0);
     const [error, setError] = useState("");
 
-    const fetchStats = async () => {
-        try {
-            setLoading(true);
-            setError("");
-
-            const response = await api.get("/dashboard/stats");
-            setStats(response.data);
-        } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                err.response?.data?.error ||
-                "Failed to load dashboard statistics."
-            );
-        } finally {
-            setLoading(false);
-        }
-    };
+    const { loading, finish: finishRequest } = useRequestProgress(JSON.stringify([refreshKey]));
+    const fetchStats = () => { setRefreshKey((value) => value + 1); };
 
     useEffect(() => {
-        fetchStats();
-    }, []);
+        const controller = new AbortController();
+        const load = async () => {
+            try {
+                const response = await api.get("/dashboard/stats", { signal: controller.signal });
+                if (controller.signal.aborted) return;
+                setError("");
+                setStats(response.data);
+            } catch (err) {
+                if (controller.signal.aborted) return;
+                setError(
+                    err.response?.data?.message ||
+                    err.response?.data?.error ||
+                    "Failed to load dashboard statistics."
+                );
+            } finally {
+                if (!controller.signal.aborted) finishRequest();
+            }
+        };
+        load();
+        return () => controller.abort();
+    }, [refreshKey, finishRequest]);
 
     const quotationStatusData = useMemo(() => {
         if (!stats?.quotations) {

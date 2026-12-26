@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { FaClipboardCheck, FaEdit, FaPlus, FaTrash } from "react-icons/fa";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
 import { notifyTasksChanged } from "../utils/taskEvents";
 

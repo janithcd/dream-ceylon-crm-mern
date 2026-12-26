@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { FaHeart, FaSyncAlt } from "react-icons/fa";
 import api from "../api/axios";
 import PostTripCareModal from "../components/PostTripCareModal";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, todayCalendarDate, toCalendarDateInput } from "../utils/calendarDate";
 
 const filters = [

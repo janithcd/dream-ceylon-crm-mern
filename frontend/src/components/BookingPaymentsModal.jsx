@@ -1,5 +1,6 @@
+import { deferRead, useLatestRead } from "../hooks/useLatestRead";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
     FaFilePdf,
@@ -13,7 +14,7 @@ import {
 } from "react-icons/fa";
 import api from "../api/axios";
 import PermissionGuard from "./PermissionGuard";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { notifyPaymentAttentionChanged } from "../utils/paymentEvents";
 import { getGuestPaymentMilestones } from "../utils/guestPaymentMilestones";
 import { paymentMethods } from "../utils/paymentMethods";
@@ -133,7 +134,9 @@ const BookingPaymentsModal = ({ booking, onClose, onPaymentChanged }) => {
     const milestones = useMemo(() => getGuestPaymentMilestones(currentBooking), [currentBooking]);
     const paidMismatch = statementReadiness?.issues?.find((issue) => issue.code === "paid_mismatch");
 
-    const fetchPaymentHistory = async () => {
+    const [beginPaymentHistoryRead, cancelPaymentHistoryRead] = useLatestRead();
+    const fetchPaymentHistory = useCallback(async () => {
+        const signal = beginPaymentHistoryRead();
         if (!bookingId || !canViewPayments) {
             return;
         }
@@ -149,10 +152,11 @@ const BookingPaymentsModal = ({ booking, onClose, onPaymentChanged }) => {
             setSummaryConfirmed(false);
 
             const [response, bookingResponse, readiness] = await Promise.allSettled([
-                api.get(`/booking-payments/booking/${bookingId}`),
-                api.get(`/bookings/${bookingId}`),
-                api.get(`/booking-pdf/payment-statement/${bookingId}/readiness`),
+                api.get(`/booking-payments/booking/${bookingId}`, { signal }),
+                api.get(`/bookings/${bookingId}`, { signal }),
+                api.get(`/booking-pdf/payment-statement/${bookingId}/readiness`, { signal }),
             ]);
+            if (signal.aborted) return;
             if (response.status !== "fulfilled") throw response.reason;
             if (bookingResponse.status !== "fulfilled") throw bookingResponse.reason;
 
@@ -161,6 +165,7 @@ const BookingPaymentsModal = ({ booking, onClose, onPaymentChanged }) => {
             if (readiness.status === "fulfilled") setStatementReadiness(readiness.value.data);
             else setReadinessError(readiness.reason.response?.data?.message || "Could not check statement readiness. Refresh and try again.");
         } catch (err) {
+            if (signal.aborted) return;
             setReadinessError("Could not complete the statement check. Refresh and try again.");
             setError(
                 err.response?.data?.message ||
@@ -168,16 +173,15 @@ const BookingPaymentsModal = ({ booking, onClose, onPaymentChanged }) => {
                 "Failed to load payment history."
             );
         } finally {
-            setLoading(false);
+            if (!signal.aborted) {
+                setLoading(false);
+            }
         }
-    };
+    }, [bookingId, canViewPayments, beginPaymentHistoryRead]);
 
     useEffect(() => {
-        if (!permissionsLoading && canViewPayments) {
-            fetchPaymentHistory();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [bookingId, permissionsLoading, canViewPayments]);
+        if (!permissionsLoading && canViewPayments) return deferRead(fetchPaymentHistory, cancelPaymentHistoryRead);
+    }, [permissionsLoading, canViewPayments, fetchPaymentHistory, cancelPaymentHistoryRead]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;

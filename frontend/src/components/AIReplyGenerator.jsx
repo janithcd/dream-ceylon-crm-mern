@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FaCopy, FaMagic, FaRobot } from "react-icons/fa";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 
 const initialFormState = {
     clientName: "",

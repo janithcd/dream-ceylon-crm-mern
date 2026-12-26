@@ -7,7 +7,7 @@ import BookingHotelsModal from "../components/BookingHotelsModal";
 import BookingTransportModal from "../components/BookingTransportModal";
 import BookingPaymentsModal from "../components/BookingPaymentsModal";
 import HotelSupplierEmailModal from "../components/HotelSupplierEmailModal";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate } from "../utils/calendarDate";
 
 const emptyData = { items: [], summary: { total: 0, withActiveServices: 0 },

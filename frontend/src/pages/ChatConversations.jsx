@@ -1,3 +1,4 @@
+import { deferRead, useLatestRead } from "../hooks/useLatestRead";
 import {
     useCallback,
     useEffect,
@@ -30,7 +31,7 @@ import {
     FaInfoCircle,
 } from "react-icons/fa";
 import api from "../api/axios";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 
 import ConversationStatusBadge from "../components/chat/ConversationStatusBadge.jsx";
 
@@ -279,12 +280,14 @@ const ChatConversations = () => {
             ]
         );
 
+    const [beginConversationsRead, cancelConversationsRead] = useLatestRead();
     const fetchConversations =
         useCallback(
             async ({
                        showRefreshLoader =
                        false,
                    } = {}) => {
+                const signal = beginConversationsRead();
                 if (!canView) {
                     setLoading(false);
                     return;
@@ -331,11 +334,11 @@ const ChatConversations = () => {
 
                     const response =
                         await api.get(
-                            "/chat-conversations",
-                            {
+                            "/chat-conversations", { signal,
                                 params,
                             }
                         );
+                    if (signal.aborted) return;
 
                     const responseData =
                         response.data ||
@@ -372,6 +375,7 @@ const ChatConversations = () => {
                         ) || 0
                     );
                 } catch (requestError) {
+                    if (signal.aborted) return;
                     setError(
                         requestError
                             .response
@@ -388,22 +392,16 @@ const ChatConversations = () => {
                         []
                     );
                 } finally {
-                    setLoading(false);
-                    setRefreshing(
-                        false
-                    );
+                    if (!signal.aborted) {
+                        setLoading(false);
+                        setRefreshing(
+                            false
+                        );
+                    }
                 }
-            },
-            [
-                activeFilters,
-                canView,
-                page,
-            ]
-        );
+            }, [activeFilters, canView, page, beginConversationsRead]);
 
-    useEffect(() => {
-        void fetchConversations();
-    }, [fetchConversations]);
+    useEffect(() => deferRead(fetchConversations, cancelConversationsRead), [fetchConversations, cancelConversationsRead]);
 
     const clearMessages = () => {
         setError("");

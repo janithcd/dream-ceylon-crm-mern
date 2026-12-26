@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { FaSyncAlt, FaWallet, FaWhatsapp } from "react-icons/fa";
 import api from "../api/axios";
 import BookingPaymentsModal from "../components/BookingPaymentsModal";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
 import { buildWhatsAppUrl } from "../utils/whatsappFollowUp";
 import { buildPaymentReminderMessage } from "../utils/paymentReminder";
