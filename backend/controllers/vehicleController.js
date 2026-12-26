@@ -1,3 +1,4 @@
+const { readCatalogQuery, pickCatalogUpdate, sendCatalogError } = require("../utils/catalogRequest");
 const Vehicle = require("../models/Vehicle");
 
 
@@ -46,10 +47,7 @@ const createVehicle = async (req, res) => {
 
         res.status(201).json(vehicle);
     } catch (error) {
-        res.status(500).json({
-            message: "Server error",
-            error: error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -63,7 +61,7 @@ const getVehicles = async (req, res) => {
             isFeatured,
             page = 1,
             limit = 10,
-        } = req.query;
+        } = readCatalogQuery(req.query, 10);
 
         const query = {};
 
@@ -87,8 +85,8 @@ const getVehicles = async (req, res) => {
             query.isFeatured = isFeatured === "true";
         }
 
-        const pageNumber = Number(page);
-        const pageSize = Number(limit);
+        const pageNumber = page;
+        const pageSize = limit;
 
         const totalVehicles = await Vehicle.countDocuments(query);
 
@@ -104,10 +102,7 @@ const getVehicles = async (req, res) => {
             totalVehicles,
         });
     } catch (error) {
-        res.status(500).json({
-            message: "Server error",
-            error: error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -124,10 +119,7 @@ const getVehicleById = async (req, res) => {
 
         res.status(200).json(vehicle);
     } catch (error) {
-        res.status(500).json({
-            message: "Server error",
-            error: error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -144,7 +136,7 @@ const updateVehicle = async (req, res) => {
 
         const updatedVehicle = await Vehicle.findByIdAndUpdate(
             req.params.id,
-            req.body,
+            { $set: pickCatalogUpdate(req.body, ["name", "type", "capacity", "pricePerDay", "currency", "imageUrl", "description", "features", "isFeatured", "status"]) },
             {
                 new: true,
                 runValidators: true,
@@ -153,10 +145,7 @@ const updateVehicle = async (req, res) => {
 
         res.status(200).json(updatedVehicle);
     } catch (error) {
-        res.status(500).json({
-            message: "Server error",
-            error: error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -177,10 +166,7 @@ const deleteVehicle = async (req, res) => {
             message: "Vehicle deleted successfully",
         });
     } catch (error) {
-        res.status(500).json({
-            message: "Server error",
-            error: error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 

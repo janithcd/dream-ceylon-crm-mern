@@ -1,7 +1,8 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
 import { notifyLeadsChanged } from "../utils/leadEvents";
 import LeadFirstResponseModal from "../components/LeadFirstResponseModal";
@@ -28,8 +29,7 @@ const LeadTriage = () => {
     const [assignees, setAssignees] = useState([]);
     const [channelsById, setChannelsById] = useState({});
     const [busyId, setBusyId] = useState("");
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [requestErrorMessage, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [selectedInquiryId, setSelectedInquiryId] = useState(null);
 
@@ -42,15 +42,18 @@ const LeadTriage = () => {
         return () => { active = false; };
     }, [canUpdate]);
 
+    const requestKey = JSON.stringify([filter, page, refresh]);
+    const { loading, finish: finishRequest } = useRequestProgress(requestKey);
+    const error = loading ? "" : requestErrorMessage;
+
     useEffect(() => {
-        let active = true;
-        setLoading(true);
-        api.get("/inquiries/triage", { params: { filter, page } })
-            .then(({ data }) => { if (active) { setQueue(data); setError(""); } })
-            .catch((err) => { if (active) setError(err.response?.data?.message || "Failed to load new inquiries."); })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [filter, page, refresh]);
+        const controller = new AbortController();
+        api.get("/inquiries/triage", { signal: controller.signal, params: { filter, page } })
+            .then(({ data }) => { if (!controller.signal.aborted) { setQueue(data); setError(""); } })
+            .catch((err) => { if (!controller.signal.aborted) setError(err.response?.data?.message || "Failed to load new inquiries."); })
+            .finally(() => { if (!controller.signal.aborted) finishRequest(); });
+        return () => controller.abort();
+    }, [filter, page, refresh, finishRequest]);
 
     const changeOwner = async (inquiry, assignedTo) => {
         try {

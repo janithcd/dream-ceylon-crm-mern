@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FaBan, FaSyncAlt } from "react-icons/fa";
@@ -6,7 +7,7 @@ import BookingHotelsModal from "../components/BookingHotelsModal";
 import BookingTransportModal from "../components/BookingTransportModal";
 import BookingPaymentsModal from "../components/BookingPaymentsModal";
 import HotelSupplierEmailModal from "../components/HotelSupplierEmailModal";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate } from "../utils/calendarDate";
 
 const emptyData = { items: [], summary: { total: 0, withActiveServices: 0 },
@@ -54,17 +55,19 @@ const CancellationReview = () => {
     const [page, setPage] = useState(1);
     const [reloadKey, setReloadKey] = useState(0);
     const [data, setData] = useState(emptyData);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [requestErrorMessage, setError] = useState("");
     const [selected, setSelected] = useState(null);
 
+    const requestKey = JSON.stringify([filter, page, reloadKey]);
+    const { loading, finish: finishRequest } = useRequestProgress(requestKey);
+    const error = loading ? "" : requestErrorMessage;
+
     useEffect(() => {
-        let active = true;
-        setLoading(true);
-        setError("");
-        api.get("/bookings/cancellation-review", { params: { filter, page } })
+        const controller = new AbortController();
+        api.get("/bookings/cancellation-review", { signal: controller.signal, params: { filter, page } })
             .then(({ data: response }) => {
-                if (!active) return;
+                if (controller.signal.aborted) return;
+                setError("");
                 if (page > Math.max(1, response.pages)) {
                     setPage(Math.max(1, response.pages));
                     return;
@@ -72,11 +75,11 @@ const CancellationReview = () => {
                 setData(response);
             })
             .catch((requestError) => {
-                if (active) setError(requestError.response?.data?.message || "Could not load cancellation review.");
+                if (!controller.signal.aborted) setError(requestError.response?.data?.message || "Could not load cancellation review.");
             })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [filter, page, reloadKey]);
+            .finally(() => { if (!controller.signal.aborted) finishRequest(); });
+        return () => controller.abort();
+    }, [filter, page, reloadKey, finishRequest]);
 
     const refresh = () => setReloadKey((current) => current + 1);
     const openPanel = (item, type, itemId = "") => setSelected({ item, type, itemId });

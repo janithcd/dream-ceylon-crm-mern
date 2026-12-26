@@ -1,3 +1,4 @@
+import { deferRead, useLatestRead } from "../hooks/useLatestRead";
 import { formatCalendarDate } from "../utils/calendarDate";
 import {
     useCallback,
@@ -35,7 +36,7 @@ import {
 } from "react-icons/fa";
 
 import api from "../api/axios";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 
 import ConversationStatusBadge from "../components/chat/ConversationStatusBadge";
 import WhatsAppHandoverModal from "../components/chat/WhatsAppHandoverModal";
@@ -295,12 +296,14 @@ const ChatConversationDetails =
                 linkedInquiry
             );
 
+        const [beginConversationRead, cancelConversationRead] = useLatestRead();
         const fetchConversation =
             useCallback(
                 async ({
                            showRefreshLoader =
                            false,
                        } = {}) => {
+                    const signal = beginConversationRead();
                     if (
                         !canView ||
                         !id
@@ -332,7 +335,8 @@ const ChatConversationDetails =
                                 `/chat-conversations/${encodeURIComponent(
                                     id
                                 )}`
-                            );
+                            , { signal });
+                        if (signal.aborted) return;
 
                         const loadedConversation =
                             response.data
@@ -358,6 +362,7 @@ const ChatConversationDetails =
                     } catch (
                         requestError
                         ) {
+                        if (signal.aborted) return;
                         if (
                             requestError
                                 .response
@@ -385,26 +390,19 @@ const ChatConversationDetails =
                             );
                         }
                     } finally {
-                        setLoading(
-                            false
-                        );
+                        if (!signal.aborted) {
+                            setLoading(
+                                false
+                            );
 
-                        setRefreshing(
-                            false
-                        );
+                            setRefreshing(
+                                false
+                            );
+                        }
                     }
-                },
-                [
-                    canView,
-                    id,
-                ]
-            );
+                }, [canView, id, beginConversationRead]);
 
-        useEffect(() => {
-            void fetchConversation();
-        }, [
-            fetchConversation,
-        ]);
+        useEffect(() => deferRead(fetchConversation, cancelConversationRead), [fetchConversation, cancelConversationRead]);
 
         useEffect(() => {
             if (

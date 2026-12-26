@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -14,7 +15,7 @@ import {
 import api from "../api/axios";
 import { exportToCsv } from "../utils/csvExport";
 import PermissionGuard from "../components/PermissionGuard";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { notifyLeadsChanged } from "../utils/leadEvents";
 const initialFormState = {
     fullName: "",
@@ -60,7 +61,7 @@ const Inquiries = () => {
     const [totalPages, setTotalPages] = useState(1);
     const [totalInquiries, setTotalInquiries] = useState(0);
 
-    const [loading, setLoading] = useState(false);
+    const [refreshKey, setRefreshKey] = useState(0);
     const [formLoading, setFormLoading] = useState(false);
     const [exportLoading, setExportLoading] = useState(false);
     const [error, setError] = useState("");
@@ -71,68 +72,39 @@ const Inquiries = () => {
     const sourceOptions = ["Website", "Facebook", "Instagram", "WhatsApp", "Referral", "Other"];
     const lossReasons = ["Budget", "Travel plans changed", "No response", "Booked elsewhere", "Dates unavailable", "Other"];
 
-    const fetchPackages = async () => {
-        try {
-            const response = await api.get("/packages", {
-                params: {
-                    limit: 100,
-                    status: "Active",
-                },
-            });
 
-            setPackages(response.data.packages || []);
-        } catch (err) {
-            console.error("Failed to load packages", err);
-        }
-    };
-
-    const fetchInquiries = async () => {
-        try {
-            setLoading(true);
-            setError("");
-
-            const params = {
-                page,
-                limit: 5,
-            };
-
-            if (keyword) {
-                params.keyword = keyword;
-            }
-
-            if (status) {
-                params.status = status;
-            }
-
-            if (priority) {
-                params.priority = priority;
-            }
-
-            if (source) {
-                params.source = source;
-            }
-
-            const response = await api.get("/inquiries", { params });
-
-            setInquiries(response.data.inquiries || []);
-            setTotalPages(response.data.totalPages || 1);
-            setTotalInquiries(response.data.totalInquiries || 0);
-        } catch (err) {
-            setError(err.response?.data?.message || "Failed to load inquiries.");
-        } finally {
-            setLoading(false);
-        }
-    };
+    const { loading, finish: finishRequest } = useRequestProgress(JSON.stringify([page, keyword, status, priority, source, refreshKey]));
+    const fetchInquiries = () => { setRefreshKey((value) => value + 1); };
 
     useEffect(() => {
-        fetchPackages();
+        const controller = new AbortController();
+        const load = async () => {
+            try {
+                const response = await api.get("/packages", {
+                    signal: controller.signal,
+                    params: {
+                        limit: 100,
+                        status: "Active",
+                    },
+                });
+
+                if (controller.signal.aborted) return;
+                setPackages(response.data.packages || []);
+            } catch (err) {
+                if (!controller.signal.aborted) console.error("Failed to load packages", err);
+            }
+        };
+        load();
+        return () => controller.abort();
     }, []);
 
-    useEffect(() => {
+    const [linkedKeyword, setLinkedKeyword] = useState(initialKeyword);
+    if (linkedKeyword !== initialKeyword) {
+        setLinkedKeyword(initialKeyword);
         setSearchInput(initialKeyword);
         setKeyword(initialKeyword);
         setPage(1);
-    }, [initialKeyword]);
+    }
 
     useEffect(() => {
         if (!canUpdate) return;
@@ -144,9 +116,47 @@ const Inquiries = () => {
     }, [canUpdate]);
 
     useEffect(() => {
-        fetchInquiries();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [page, keyword, status, priority, source]);
+        const controller = new AbortController();
+        const load = async () => {
+            try {
+                const params = {
+                    page,
+                    limit: 5,
+                };
+
+                if (keyword) {
+                    params.keyword = keyword;
+                }
+
+                if (status) {
+                    params.status = status;
+                }
+
+                if (priority) {
+                    params.priority = priority;
+                }
+
+                if (source) {
+                    params.source = source;
+                }
+
+                const response = await api.get("/inquiries", { params, signal: controller.signal });
+                if (controller.signal.aborted) return;
+                setError("");
+
+                setInquiries(response.data.inquiries || []);
+                setTotalPages(response.data.totalPages || 1);
+                setTotalInquiries(response.data.totalInquiries || 0);
+            } catch (err) {
+                if (controller.signal.aborted) return;
+                setError(err.response?.data?.message || "Failed to load inquiries.");
+            } finally {
+                if (!controller.signal.aborted) finishRequest();
+            }
+        };
+        load();
+        return () => controller.abort();
+    }, [page, keyword, status, priority, source, refreshKey, finishRequest]);
 
 
     const resetForm = () => {

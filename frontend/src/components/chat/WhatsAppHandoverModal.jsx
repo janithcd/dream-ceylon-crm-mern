@@ -190,13 +190,11 @@ const WhatsAppHandoverModal =
                 ?.whatsappNumber ||
             "";
 
-        useEffect(() => {
-            setMessage(
-                defaultMessage
-            );
-        }, [
-            defaultMessage,
-        ]);
+        const [draftSource, setDraftSource] = useState(defaultMessage);
+        if (draftSource !== defaultMessage) {
+            setDraftSource(defaultMessage);
+            setMessage(defaultMessage);
+        }
 
         useEffect(() => {
             const previousOverflow =

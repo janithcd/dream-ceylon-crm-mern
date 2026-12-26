@@ -1,8 +1,9 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import api from "../api/axios";
 import PermissionGuard from "./PermissionGuard";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
 import { notifyPaymentAttentionChanged } from "../utils/paymentEvents";
 import { paymentMethods } from "../utils/paymentMethods";
@@ -37,9 +38,8 @@ const GuestPaymentRegister = ({ onChanged, reloadKey }) => {
     const [page, setPage] = useState(1);
     const [register, setRegister] = useState(emptyRegister);
     const [refreshKey, setRefreshKey] = useState(0);
-    const [loading, setLoading] = useState(true);
     const [exporting, setExporting] = useState(false);
-    const [error, setError] = useState("");
+    const [requestErrorMessage, setError] = useState("");
     const [actionError, setActionError] = useState("");
     const [success, setSuccess] = useState("");
     const [editor, setEditor] = useState(null);
@@ -54,13 +54,16 @@ const GuestPaymentRegister = ({ onChanged, reloadKey }) => {
         }
     }, [linkedPayment]);
 
+    const requestKey = JSON.stringify([applied, page, reloadKey, refreshKey]);
+    const { loading, finish: finishRequest } = useRequestProgress(requestKey);
+    const error = loading ? "" : requestErrorMessage;
+
     useEffect(() => {
-        let cancelled = false;
-        setLoading(true);
-        setError("");
-        api.get("/booking-payments/register", { params: { ...applied, page } })
+        const controller = new AbortController();
+        api.get("/booking-payments/register", { signal: controller.signal, params: { ...applied, page } })
             .then(({ data }) => {
-                if (cancelled) return;
+                if (controller.signal.aborted) return;
+                setError("");
                 if (page > Math.max(1, data.pages)) {
                     setPage(Math.max(1, data.pages));
                     return;
@@ -68,11 +71,11 @@ const GuestPaymentRegister = ({ onChanged, reloadKey }) => {
                 setRegister(data);
             })
             .catch((requestError) => {
-                if (!cancelled) setError(requestError.response?.data?.message || "Could not load guest payments.");
+                if (!controller.signal.aborted) setError(requestError.response?.data?.message || "Could not load guest payments.");
             })
-            .finally(() => { if (!cancelled) setLoading(false); });
-        return () => { cancelled = true; };
-    }, [applied, page, reloadKey, refreshKey]);
+            .finally(() => { if (!controller.signal.aborted) finishRequest(); });
+        return () => controller.abort();
+    }, [applied, page, reloadKey, refreshKey, finishRequest]);
 
     const selectStatus = (status) => {
         setFilters((current) => ({ ...current, status }));

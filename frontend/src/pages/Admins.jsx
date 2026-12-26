@@ -1,3 +1,4 @@
+import { deferRead, useLatestRead } from "../hooks/useLatestRead";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     FaCheckCircle,
@@ -123,16 +124,22 @@ const Admins = () => {
         })).filter((group) => group.permissions.length > 0);
     }, [permissionSet]);
 
+    const [beginCurrentAdminRead, cancelCurrentAdminRead] = useLatestRead();
     const fetchCurrentAdmin = useCallback(async () => {
+        const signal = beginCurrentAdminRead();
         try {
-            const response = await api.get("/auth/profile");
+            const response = await api.get("/auth/profile", { signal });
+            if (signal.aborted) return;
             setCurrentAdmin(response.data?.admin || response.data);
         } catch {
+            if (signal.aborted) return;
             setCurrentAdmin(null);
         }
-    }, []);
+    }, [beginCurrentAdminRead]);
 
+    const [beginAdminsRead, cancelAdminsRead] = useLatestRead();
     const fetchAdmins = useCallback(async () => {
+        const signal = beginAdminsRead();
         try {
             setLoading(true);
             setError("");
@@ -148,7 +155,8 @@ const Admins = () => {
                 }
             });
 
-            const response = await api.get("/admins", { params });
+            const response = await api.get("/admins", { signal, params });
+            if (signal.aborted) return;
 
             setAdmins(response.data?.admins || []);
             setAvailablePermissions(
@@ -157,22 +165,21 @@ const Admins = () => {
             setTotalAdmins(response.data?.totalAdmins || 0);
             setTotalPages(response.data?.totalPages || 1);
         } catch (err) {
+            if (signal.aborted) return;
             setError(
                 err.response?.data?.message ||
                 "Failed to load admin accounts."
             );
         } finally {
-            setLoading(false);
+            if (!signal.aborted) {
+                setLoading(false);
+            }
         }
-    }, [page, activeFilters]);
+    }, [page, activeFilters, beginAdminsRead]);
 
-    useEffect(() => {
-        fetchCurrentAdmin();
-    }, [fetchCurrentAdmin]);
+    useEffect(() => deferRead(fetchCurrentAdmin, cancelCurrentAdminRead), [fetchCurrentAdmin, cancelCurrentAdminRead]);
 
-    useEffect(() => {
-        fetchAdmins();
-    }, [fetchAdmins]);
+    useEffect(() => deferRead(fetchAdmins, cancelAdminsRead), [fetchAdmins, cancelAdminsRead]);
 
     useEffect(() => {
         const shouldLockBodyScroll =
