@@ -18,5 +18,10 @@ assert.match(entry.headers.get("cache-control") || "", /immutable/, "hashed asse
 assert.equal((await fetch(base + "/assets/missing-chunk.js")).status, 404,
     "missing chunks must not return the SPA HTML");
 assert.equal((await fetch(base + "/api/bookings")).status, 401);
+for (const origin of ["http://localhost:8080", "http://127.0.0.1:8080"]) {
+    const allowed = await fetch(base + "/api/health/live", { headers: { Origin: origin } });
+    assert.equal(allowed.status, 200, `${origin} must be allowed in Compose`);
+    assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
+}
 assert.equal((await fetch(base + "/api/health/live", { headers: { Origin: "https://untrusted.example.test" } })).status, 403);
 console.log("Container smoke tests passed: frontend, route assets, SPA routing, API proxy, MongoDB readiness, auth and CORS.");
