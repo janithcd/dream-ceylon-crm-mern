@@ -4,6 +4,11 @@ COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 FROM node:24-alpine AS runtime
+# Runtime uses node directly; npm's bundled tar and other build tools
+# need not be shipped in the deployed filesystem.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn* \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 ENV NODE_ENV=production PORT=5000
 WORKDIR /app
 COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules

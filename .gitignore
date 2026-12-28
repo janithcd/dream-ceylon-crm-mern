@@ -21,3 +21,7 @@ npm-debug.log*
 !.env.example
 coverage/
 backend/uploads/
+
+# Local browser test artifacts
+playwright-report/
+test-results/
