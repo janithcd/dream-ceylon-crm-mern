@@ -1,9 +1,9 @@
-FROM node:24-alpine AS dependencies
+FROM node:26-alpine AS dependencies
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-FROM node:24-alpine AS runtime
+FROM node:26-alpine AS runtime
 # Runtime uses node directly; npm's bundled tar and other build tools
 # need not be shipped in the deployed filesystem.
 RUN apk upgrade --no-cache \
