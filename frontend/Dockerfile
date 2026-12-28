@@ -8,7 +8,7 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build
 
 # Use the maintained official stable slim image and run it unprivileged.
-FROM nginx:1.30-alpine-slim AS runtime
+FROM nginx:1.31-alpine-slim AS runtime
 USER root
 RUN apk upgrade --no-cache
 COPY nginx-main.conf /etc/nginx/nginx.conf
