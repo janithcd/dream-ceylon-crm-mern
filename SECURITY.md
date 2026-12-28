@@ -57,3 +57,14 @@ A successful security workflow is not a penetration test or certification. Revie
 The local/CI Compose stack accepts only the two loopback browser origins explicitly listed in its configuration. Production CORS remains separately configured. The frontend runs the maintained slim Nginx image as UID 101 and upgrades Alpine packages at build time. The backend upgrades Alpine and omits unused npm/Corepack/Yarn build tooling.
 
 The local MongoDB image upgrades Ubuntu packages and runs mongod as the existing mongodb user, without unused backup utilities, the root-to-user helper, or the legacy YAML parser. Its direct entrypoint intentionally does not support upstream root initialization or custom configuration parsing. It is for the disposable, private-network Compose stack, not a production database. Use independent supported MongoDB backup tooling or managed database backups for real data; never delete existing volumes as a remediation step.
+
+### Retired historical administrator credential
+
+The project owner confirmed that the old administrator password has been changed.
+Three historical Gitleaks findings refer to the same retired credential; it was
+also confirmed absent from the current tracked files. The exact three finding
+fingerprints are recorded in `.gitleaksignore`. No rule, file, directory, or
+new commit is excluded. New findings must still fail the scan. This records the
+owner's confirmation, not independent verification of live account rotation or
+password reuse on other systems. Never reuse the retired password. The historical
+commits still exist; no Git history rewrite was performed.
