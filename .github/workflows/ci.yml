@@ -59,7 +59,7 @@ jobs:
     # MongoDB 8 currently fails to start on the 6.19+ kernels reaching newer runners.
     # Revisit before ubuntu-22.04 retires in April 2027 (SERVER-121912).
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       JWT_SECRET: synthetic-ci-secret-never-use-in-production
     steps:
@@ -98,6 +98,23 @@ jobs:
       - run: docker compose exec -T -e CI_SMOKE_TESTS=true backend node scripts/smoke-transport-dispatch.js
       - run: docker compose exec -T -e CI_SMOKE_TESTS=true backend node scripts/smoke-activity-followups.js
       - run: docker compose exec -T -e CI_SMOKE_TESTS=true backend node scripts/smoke-quotation-conversion-payment.js
+      - name: Create disposable browser test account
+        run: |
+          email="ci-browser-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.invalid"
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          CRM_E2E_EMAIL="$email" CRM_E2E_PASSWORD="$password" docker compose exec -T \
+            -e CI_SMOKE_TESTS=true -e CRM_E2E_EMAIL -e CRM_E2E_PASSWORD \
+            backend node scripts/seed-browser-smoke.js
+          printf 'CRM_E2E_EMAIL=%s\nCRM_E2E_PASSWORD=%s\n' "$email" "$password" >> "$GITHUB_ENV"
+      - name: Install browser test dependencies
+        working-directory: frontend
+        run: |
+          npm ci --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run Chromium browser tests
+        working-directory: frontend
+        run: npm run test:e2e
       - name: Show container logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=100
