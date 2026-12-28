@@ -51,9 +51,8 @@ jobs:
       - run: npm run build
         env:
           VITE_API_BASE_URL: /api
-      - name: Report existing lint debt
-        continue-on-error: true
-        run: npm run lint
+      - name: Full frontend lint
+        run: npm run lint -- --max-warnings=0
   containers:
     name: Container build and smoke tests
     needs: [backend, frontend]

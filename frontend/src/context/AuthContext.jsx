@@ -1,8 +1,8 @@
-import { createContext, useContext, useState } from "react";
+import { useState } from "react";
 import api from "../api/axios";
 import { readSavedAdmin } from "../utils/savedAdmin";
 
-const AuthContext = createContext();
+import { AuthContext } from "./useAuth";
 
 export const AuthProvider = ({ children }) => {
     const [admin, setAdmin] = useState(readSavedAdmin);
@@ -29,8 +29,4 @@ export const AuthProvider = ({ children }) => {
             {children}
         </AuthContext.Provider>
     );
-};
-
-export const useAuth = () => {
-    return useContext(AuthContext);
 };

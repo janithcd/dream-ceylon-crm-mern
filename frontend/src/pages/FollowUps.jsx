@@ -1,6 +1,7 @@
+import { deferRead, useLatestRead } from "../hooks/useLatestRead";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
 import { buildWhatsAppFollowUpMessage, buildWhatsAppUrl, getWhatsAppContact } from "../utils/whatsappFollowUp";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
     FaBell,
@@ -15,7 +16,7 @@ import {
 } from "react-icons/fa";
 import api from "../api/axios";
 import PermissionGuard from "../components/PermissionGuard";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 
 const initialFormState = () => ({
     title: "",
@@ -234,18 +235,24 @@ const FollowUps = () => {
         return "";
     }, [formData.inquiry, formData.quotation, formData.booking]);
 
-    const fetchSummary = async () => {
+    const [beginSummaryRead, cancelSummaryRead] = useLatestRead();
+    const fetchSummary = useCallback(async () => {
+        const signal = beginSummaryRead();
         try {
-            const response = await api.get("/follow-ups/summary", {
+            const response = await api.get("/follow-ups/summary", { signal,
                 params: { owner },
             });
+            if (signal.aborted) return;
             setSummary(response.data || {});
         } catch (err) {
+            if (signal.aborted) return;
             console.error("Failed to load follow-up summary", err);
         }
-    };
+    }, [owner, beginSummaryRead]);
 
-    const fetchFollowUps = async () => {
+    const [beginFollowUpsRead, cancelFollowUpsRead] = useLatestRead();
+    const fetchFollowUps = useCallback(async () => {
+        const signal = beginFollowUpsRead();
         try {
             setLoading(true);
             setError("");
@@ -276,104 +283,112 @@ const FollowUps = () => {
                 params.dateFilter = dateFilter;
             }
 
-            const response = await api.get("/follow-ups", { params });
+            const response = await api.get("/follow-ups", { signal, params });
+            if (signal.aborted) return;
 
             setFollowUps(response.data.followUps || []);
             setTotalPages(response.data.totalPages || 1);
             setTotalFollowUps(response.data.totalFollowUps || 0);
         } catch (err) {
+            if (signal.aborted) return;
             setError(
                 err.response?.data?.message ||
                 err.response?.data?.error ||
                 "Failed to load follow-ups."
             );
         } finally {
-            setLoading(false);
+            if (!signal.aborted) {
+                setLoading(false);
+            }
         }
-    };
+    }, [page, keyword, status, priority, type, dateFilter, owner, beginFollowUpsRead]);
 
-    const fetchInquiries = async () => {
+    const [beginInquiriesRead, cancelInquiriesRead] = useLatestRead();
+    const fetchInquiries = useCallback(async () => {
+        const signal = beginInquiriesRead();
         try {
-            const response = await api.get("/inquiries", {
+            const response = await api.get("/inquiries", { signal,
                 params: {
                     limit: 100,
                 },
             });
+            if (signal.aborted) return;
 
             setInquiries(response.data.inquiries || []);
         } catch (err) {
+            if (signal.aborted) return;
             console.error("Failed to load inquiries", err);
         }
-    };
+    }, [beginInquiriesRead]);
 
-    const fetchQuotations = async () => {
+    const [beginQuotationsRead, cancelQuotationsRead] = useLatestRead();
+    const fetchQuotations = useCallback(async () => {
+        const signal = beginQuotationsRead();
         try {
-            const response = await api.get("/quotations", {
+            const response = await api.get("/quotations", { signal,
                 params: {
                     limit: 100,
                 },
             });
+            if (signal.aborted) return;
 
             setQuotations(response.data.quotations || []);
         } catch (err) {
+            if (signal.aborted) return;
             console.error("Failed to load quotations", err);
         }
-    };
+    }, [beginQuotationsRead]);
 
-    const fetchBookings = async () => {
+    const [beginBookingsRead, cancelBookingsRead] = useLatestRead();
+    const fetchBookings = useCallback(async () => {
+        const signal = beginBookingsRead();
         try {
-            const response = await api.get("/bookings", {
+            const response = await api.get("/bookings", { signal,
                 params: {
                     limit: 100,
                 },
             });
+            if (signal.aborted) return;
 
             setBookings(response.data.bookings || []);
         } catch (err) {
+            if (signal.aborted) return;
             console.error("Failed to load bookings", err);
         }
-    };
+    }, [beginBookingsRead]);
 
-    const fetchAssignees = async () => {
+    const [beginAssigneesRead, cancelAssigneesRead] = useLatestRead();
+    const fetchAssignees = useCallback(async () => {
+        const signal = beginAssigneesRead();
         try {
-            const response = await api.get("/follow-ups/assignees");
+            const response = await api.get("/follow-ups/assignees", { signal });
+            if (signal.aborted) return;
             setAssignees(response.data.admins || []);
             setAssigneeError("");
         } catch (err) {
+            if (signal.aborted) return;
             setAssigneeError(err.response?.data?.message || "Could not load staff owners.");
         }
-    };
+    }, [beginAssigneesRead]);
 
     useEffect(() => {
-        fetchInquiries();
-        fetchQuotations();
-        fetchBookings();
-        fetchAssignees();
-    }, []);
+        const cancels = [deferRead(fetchInquiries, cancelInquiriesRead), deferRead(fetchQuotations, cancelQuotationsRead), deferRead(fetchBookings, cancelBookingsRead), deferRead(fetchAssignees, cancelAssigneesRead)];
+        return () => cancels.forEach((cancel) => cancel());
+    }, [fetchInquiries, fetchQuotations, fetchBookings, fetchAssignees, cancelInquiriesRead, cancelQuotationsRead, cancelBookingsRead, cancelAssigneesRead]);
 
     useEffect(() => {
-        fetchFollowUps();
-        fetchSummary();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [page, keyword, status, priority, type, dateFilter, owner]);
+        const cancelList = deferRead(fetchFollowUps, cancelFollowUpsRead);
+        const cancelSummary = deferRead(fetchSummary, cancelSummaryRead);
+        return () => { cancelList(); cancelSummary(); };
+    }, [fetchFollowUps, fetchSummary, cancelFollowUpsRead, cancelSummaryRead]);
 
-    useEffect(() => {
-        if (!inquiryParam && !quotationParam && !bookingParam) {
-            return;
-        }
-
-        if (appliedPrefillKey === prefillKey) {
-            return;
-        }
-
+    const prefillReady = inquiryParam ? inquiries.length > 0 : quotationParam ? quotations.length > 0 : bookingParam ? bookings.length > 0 : false;
+    if (prefillReady && appliedPrefillKey !== prefillKey) {
         if (inquiryParam) {
             const selectedInquiry = inquiries.find(
                 (item) => item._id === inquiryParam
             );
 
-            if (!selectedInquiry && inquiries.length === 0) {
-                return;
-            }
 
             setEditingId(null);
             setShowForm(true);
@@ -399,17 +414,11 @@ const FollowUps = () => {
             });
 
             setAppliedPrefillKey(prefillKey);
-            return;
-        }
-
-        if (quotationParam) {
+        } else if (quotationParam) {
             const selectedQuotation = quotations.find(
                 (item) => item._id === quotationParam
             );
 
-            if (!selectedQuotation && quotations.length === 0) {
-                return;
-            }
 
             setEditingId(null);
             setShowForm(true);
@@ -440,15 +449,9 @@ const FollowUps = () => {
             });
 
             setAppliedPrefillKey(prefillKey);
-            return;
-        }
-
-        if (bookingParam) {
+        } else if (bookingParam) {
             const selectedBooking = bookings.find((item) => item._id === bookingParam);
 
-            if (!selectedBooking && bookings.length === 0) {
-                return;
-            }
 
             setEditingId(null);
             setShowForm(true);
@@ -477,16 +480,7 @@ const FollowUps = () => {
 
             setAppliedPrefillKey(prefillKey);
         }
-    }, [
-        inquiryParam,
-        quotationParam,
-        bookingParam,
-        prefillKey,
-        appliedPrefillKey,
-        inquiries,
-        quotations,
-        bookings,
-    ]);
+    }
 
     const resetForm = () => {
         setFormData(initialFormState());

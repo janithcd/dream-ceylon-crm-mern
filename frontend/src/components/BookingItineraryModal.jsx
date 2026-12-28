@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { FaEdit, FaFilePdf, FaMapMarkedAlt, FaPlus, FaTrash } from "react-icons/fa";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, toCalendarDateInput } from "../utils/calendarDate";
 
 const blankDay = (date = "") => ({ date, title: "", plan: "", overnightLocation: "" });

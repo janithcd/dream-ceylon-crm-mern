@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import api from "../api/axios";
 import PermissionGuard from "./PermissionGuard";
@@ -20,9 +21,8 @@ const SupplierPaymentRegister = ({ onSelectBooking, onOpenEvidence, onOpenVouche
     const [page, setPage] = useState(1);
     const [register, setRegister] = useState(emptyRegister);
     const [refreshKey, setRefreshKey] = useState(0);
-    const [loading, setLoading] = useState(true);
     const [exporting, setExporting] = useState(false);
-    const [error, setError] = useState("");
+    const [requestErrorMessage, setError] = useState("");
     const [exportError, setExportError] = useState("");
     const [editor, setEditor] = useState(null);
     const [statementReference, setStatementReference] = useState("");
@@ -31,13 +31,16 @@ const SupplierPaymentRegister = ({ onSelectBooking, onOpenEvidence, onOpenVouche
     const [actionError, setActionError] = useState("");
     const [success, setSuccess] = useState("");
 
+    const requestKey = JSON.stringify([applied, page, reloadKey, refreshKey]);
+    const { loading, finish: finishRequest } = useRequestProgress(requestKey);
+    const error = loading ? "" : requestErrorMessage;
+
     useEffect(() => {
-        let cancelled = false;
-        setLoading(true);
-        setError("");
-        api.get("/finance/costs/payment-register", { params: { ...applied, page } })
+        const controller = new AbortController();
+        api.get("/finance/costs/payment-register", { signal: controller.signal, params: { ...applied, page } })
             .then(({ data }) => {
-                if (cancelled) return;
+                if (controller.signal.aborted) return;
+                setError("");
                 if (page > Math.max(1, data.pages)) {
                     setPage(Math.max(1, data.pages));
                     return;
@@ -45,11 +48,11 @@ const SupplierPaymentRegister = ({ onSelectBooking, onOpenEvidence, onOpenVouche
                 setRegister(data);
             })
             .catch((requestError) => {
-                if (!cancelled) setError(requestError.response?.data?.message || "Could not load supplier payments.");
+                if (!controller.signal.aborted) setError(requestError.response?.data?.message || "Could not load supplier payments.");
             })
-            .finally(() => { if (!cancelled) setLoading(false); });
-        return () => { cancelled = true; };
-    }, [applied, page, reloadKey, refreshKey]);
+            .finally(() => { if (!controller.signal.aborted) finishRequest(); });
+        return () => controller.abort();
+    }, [applied, page, reloadKey, refreshKey, finishRequest]);
 
     const exportCsv = async () => {
         try {

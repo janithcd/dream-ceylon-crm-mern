@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -297,45 +298,48 @@ const BookingCalendar = () => {
     const [vehicleType, setVehicleType] = useState("");
     const [selectedBooking, setSelectedBooking] = useState(null);
 
-    const [loading, setLoading] = useState(false);
+    const [refreshKey, setRefreshKey] = useState(0);
     const [error, setError] = useState("");
 
-    const fetchBookings = async () => {
-        try {
-            setLoading(true);
-            setError("");
-
-            const params = {
-                page: 1,
-                limit: 500,
-            };
-
-            if (bookingStatus) {
-                params.bookingStatus = bookingStatus;
-            }
-
-            if (vehicleType) {
-                params.vehicleType = vehicleType;
-            }
-
-            const response = await api.get("/bookings", { params });
-
-            setBookings(response.data.bookings || []);
-        } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                err.response?.data?.error ||
-                "Failed to load bookings."
-            );
-        } finally {
-            setLoading(false);
-        }
-    };
+    const { loading, finish: finishRequest } = useRequestProgress(JSON.stringify([bookingStatus, vehicleType, refreshKey]));
+    const fetchBookings = () => { setRefreshKey((value) => value + 1); };
 
     useEffect(() => {
-        fetchBookings();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [bookingStatus, vehicleType]);
+        const controller = new AbortController();
+        const load = async () => {
+            try {
+                const params = {
+                    page: 1,
+                    limit: 500,
+                };
+
+                if (bookingStatus) {
+                    params.bookingStatus = bookingStatus;
+                }
+
+                if (vehicleType) {
+                    params.vehicleType = vehicleType;
+                }
+
+                const response = await api.get("/bookings", { params, signal: controller.signal });
+                if (controller.signal.aborted) return;
+                setError("");
+
+                setBookings(response.data.bookings || []);
+            } catch (err) {
+                if (controller.signal.aborted) return;
+                setError(
+                    err.response?.data?.message ||
+                    err.response?.data?.error ||
+                    "Failed to load bookings."
+                );
+            } finally {
+                if (!controller.signal.aborted) finishRequest();
+            }
+        };
+        load();
+        return () => controller.abort();
+    }, [bookingStatus, vehicleType, refreshKey, finishRequest]);
 
     const calendarDays = useMemo(() => {
         return buildCalendarDays(selectedDate);

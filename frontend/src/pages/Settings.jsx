@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import {
     FaBuilding,
@@ -77,7 +78,7 @@ const SettingsSection = ({ title, icon, children }) => {
 
 const Settings = () => {
     const [formData, setFormData] = useState(initialFormState);
-    const [loading, setLoading] = useState(true);
+    const [refreshKey, setRefreshKey] = useState(0);
     const [saveLoading, setSaveLoading] = useState(false);
     const [resetLoading, setResetLoading] = useState(false);
 
@@ -121,29 +122,32 @@ const Settings = () => {
         };
     };
 
-    const fetchSettings = async () => {
-        try {
-            setLoading(true);
-            setError("");
-            setSuccess("");
-
-            const response = await api.get("/settings/company");
-
-            setFormData(mapSettingsToForm(response.data));
-        } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                err.response?.data?.error ||
-                "Failed to load company settings."
-            );
-        } finally {
-            setLoading(false);
-        }
-    };
+    const { loading, finish: finishRequest } = useRequestProgress(JSON.stringify([refreshKey]));
+    const fetchSettings = () => { setSuccess(""); setRefreshKey((value) => value + 1); };
 
     useEffect(() => {
-        fetchSettings();
-    }, []);
+        const controller = new AbortController();
+        const load = async () => {
+            try {
+                const response = await api.get("/settings/company", { signal: controller.signal });
+                if (controller.signal.aborted) return;
+                setError("");
+
+                setFormData(mapSettingsToForm(response.data));
+            } catch (err) {
+                if (controller.signal.aborted) return;
+                setError(
+                    err.response?.data?.message ||
+                    err.response?.data?.error ||
+                    "Failed to load company settings."
+                );
+            } finally {
+                if (!controller.signal.aborted) finishRequest();
+            }
+        };
+        load();
+        return () => controller.abort();
+    }, [refreshKey, finishRequest]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;

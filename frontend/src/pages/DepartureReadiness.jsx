@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { FaClipboardCheck, FaSyncAlt } from "react-icons/fa";
 import api from "../api/axios";
 import { formatCalendarDate } from "../utils/calendarDate";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import PreArrivalMessageModal from "../components/PreArrivalMessageModal";
 
 const statusLabels = { attention: "Needs action", review: "Review scope", "recorded-clear": "No recorded gaps" };

@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import api from "../api/axios";
 import { formatCalendarDate, toCalendarDateInput } from "../utils/calendarDate";
@@ -19,8 +20,6 @@ const QuotationRateEstimate = ({ quotation, onSaved }) => {
     const [serviceTo, setServiceTo] = useState(toCalendarDateInput(quotation.travelStartDate));
     const [quantity, setQuantity] = useState("1");
     const [conversionRate, setConversionRate] = useState("");
-    const [loadingSuppliers, setLoadingSuppliers] = useState(false);
-    const [loadingRates, setLoadingRates] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const selected = rates.items.find((item) => item._id === rateId);
@@ -28,31 +27,33 @@ const QuotationRateEstimate = ({ quotation, onSaved }) => {
     const total = selected && Number.isInteger(Number(quantity)) && Number(quantity) > 0
         ? Math.round(selected.amount * 100) * Number(quantity) / 100 : null;
 
+    const { loading: loadingSuppliers, finish: finishSupplierRequest } = useRequestProgress(JSON.stringify([open, search, supplierPage]), open);
+
     useEffect(() => {
         if (!open) return;
-        let active = true;
-        setLoadingSuppliers(true);
-        api.get("/suppliers", { params: { keyword: search, status: "Active", page: supplierPage, limit: 50 } })
-            .then(({ data }) => { if (active) setSuppliers(data); })
-            .catch((err) => { if (active) setError(err.response?.data?.message || "Could not load suppliers."); })
-            .finally(() => { if (active) setLoadingSuppliers(false); });
-        return () => { active = false; };
-    }, [open, search, supplierPage]);
+        const controller = new AbortController();
+        api.get("/suppliers", { signal: controller.signal, params: { keyword: search, status: "Active", page: supplierPage, limit: 50 } })
+            .then(({ data }) => { if (!controller.signal.aborted) setSuppliers(data); })
+            .catch((err) => { if (!controller.signal.aborted) setError(err.response?.data?.message || "Could not load suppliers."); })
+            .finally(() => { if (!controller.signal.aborted) finishSupplierRequest(); });
+        return () => controller.abort();
+    }, [open, search, supplierPage, finishSupplierRequest]);
+
+    const { loading: loadingRates, finish: finishRateRequest } = useRequestProgress(JSON.stringify([open, supplierId, ratePage, rateRefresh]), Boolean(open && supplierId));
 
     useEffect(() => {
         if (!open || !supplierId) return;
-        let active = true;
-        setLoadingRates(true);
-        api.get(`/suppliers/${supplierId}/rates`, { params: { status: "Active", timing: "All", page: ratePage, limit: 50 } })
-            .then(({ data }) => { if (active) setRates(data); })
-            .catch((err) => { if (active) setError(err.response?.data?.message || "Could not load supplier rates."); })
-            .finally(() => { if (active) setLoadingRates(false); });
-        return () => { active = false; };
-    }, [open, supplierId, ratePage, rateRefresh]);
+        const controller = new AbortController();
+        api.get(`/suppliers/${supplierId}/rates`, { signal: controller.signal, params: { status: "Active", timing: "All", page: ratePage, limit: 50 } })
+            .then(({ data }) => { if (!controller.signal.aborted) setRates(data); })
+            .catch((err) => { if (!controller.signal.aborted) setError(err.response?.data?.message || "Could not load supplier rates."); })
+            .finally(() => { if (!controller.signal.aborted) finishRateRequest(); });
+        return () => controller.abort();
+    }, [open, supplierId, ratePage, rateRefresh, finishRateRequest]);
 
     const submit = async (event) => {
         event.preventDefault();
-        if (!selected || saving) return;
+        if (!selected || saving || loadingRates || loadingSuppliers) return;
         setSaving(true); setError("");
         try {
             await api.post(`/finance/costs/quotation/${quotation.id}/from-rate`, {
@@ -131,7 +132,7 @@ const QuotationRateEstimate = ({ quotation, onSaved }) => {
                     </div>
                     <div className="col-12 small text-muted">Enter the total units billed, for example 2 rooms × 3 nights = 6. Confirm occupancy, taxes and inclusions in the supplier offer. The saved estimate keeps this rate version; later rate edits do not change it.</div>
                     <div className="col-12"><strong>Estimated supplier cost: {total === null ? "—" : money(total, selected.currency)}</strong>{differentCurrency && " · enter your conversion rate for the quotation currency"}</div>
-                    <div className="col-12"><button className="btn btn-primary" type="submit" disabled={saving || total === null || total > 1000000000}>{saving ? "Applying..." : "Add estimate from rate"}</button></div>
+                    <div className="col-12"><button className="btn btn-primary" type="submit" disabled={saving || loadingRates || loadingSuppliers || total === null || total > 1000000000}>{saving ? "Applying..." : "Add estimate from rate"}</button></div>
                 </>}
                 {error && <div className="col-12"><div className="alert alert-danger mb-0" role="alert">{error}</div></div>}
             </form>}

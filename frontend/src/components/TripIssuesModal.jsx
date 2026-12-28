@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
-import { useAuth } from "../context/AuthContext";
+import { usePermissions } from "../context/usePermissions";
+import { useAuth } from "../context/useAuth";
 import { formatCalendarDate, todayCalendarDate, toCalendarDateInput } from "../utils/calendarDate";
 import { notifyTripSupportChanged } from "../utils/tripSupportEvents";
 

@@ -9,7 +9,7 @@ import {
     FaUserShield,
 } from "react-icons/fa";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 
 const formatDateTime = (value) => {
     if (!value) {

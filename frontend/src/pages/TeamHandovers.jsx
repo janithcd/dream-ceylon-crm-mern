@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FaHistory, FaSyncAlt } from "react-icons/fa";
@@ -15,27 +16,29 @@ const TeamHandovers = () => {
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
     const [data, setData] = useState(null);
     const [selectedBooking, setSelectedBooking] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [requestErrorMessage, setError] = useState("");
     const [reload, setReload] = useState(0);
 
+    const requestKey = JSON.stringify([page, filter, reload]);
+    const { loading, finish: finishRequest } = useRequestProgress(requestKey);
+    const error = loading ? "" : requestErrorMessage;
+
     useEffect(() => {
-        let active = true;
-        setLoading(true);
-        api.get("/bookings/handover-worklist", { params: { page, filter } })
+        const controller = new AbortController();
+        api.get("/bookings/handover-worklist", { signal: controller.signal, params: { page, filter } })
             .then(({ data: result }) => {
-                if (!active) return;
-                if (page > result.totalPages) {
+                if (controller.signal.aborted) return;
+                if (page > Math.max(1, result.totalPages)) {
                     setSearchParams(result.totalPages > 1 ? { page: String(result.totalPages), filter } : { filter }, { replace: true });
                     return;
                 }
                 setData(result);
                 setError("");
             })
-            .catch((err) => { if (active) { setData(null); setError(err.response?.data?.message || "Could not load team handovers."); } })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [page, filter, reload, setSearchParams]);
+            .catch((err) => { if (!controller.signal.aborted) { setData(null); setError(err.response?.data?.message || "Could not load team handovers."); } })
+            .finally(() => { if (!controller.signal.aborted) finishRequest(); });
+        return () => controller.abort();
+    }, [page, filter, reload, setSearchParams, finishRequest]);
 
     const refresh = () => setReload((value) => value + 1);
     const changePage = (next) => setSearchParams(next > 1 ? { page: String(next), filter } : { filter });

@@ -5,7 +5,7 @@ import {
     FaLock,
 } from "react-icons/fa";
 
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 
 const AccessDenied = () => {
     const navigate = useNavigate();

@@ -1,4 +1,4 @@
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 
 const PermissionGuard = ({
                              permission,

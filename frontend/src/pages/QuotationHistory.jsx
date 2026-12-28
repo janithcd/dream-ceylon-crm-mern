@@ -1,5 +1,6 @@
+import { deferRead, useLatestRead } from "../hooks/useLatestRead";
 import { addCalendarDays, formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     FaCalendarCheck,
@@ -17,7 +18,7 @@ import {
 import api from "../api/axios";
 import { exportToCsv } from "../utils/csvExport";
 import PermissionGuard from "../components/PermissionGuard";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import QuotationComparisonModal from "../components/QuotationComparisonModal";
 const statusOptions = ["Draft", "Sent", "Accepted", "Rejected", "Expired"];
 const currencyOptions = ["USD", "LKR", "EUR", "GBP"];
@@ -128,6 +129,7 @@ const QuotationHistory = () => {
 
     const [quotations, setQuotations] = useState([]);
     const [keyword, setKeyword] = useState("");
+    const [appliedKeyword, setAppliedKeyword] = useState("");
     const [status, setStatus] = useState("");
     const [currency, setCurrency] = useState("");
     const [validity, setValidity] = useState("");
@@ -157,14 +159,16 @@ const QuotationHistory = () => {
         return () => window.clearInterval(interval);
     }, []);
 
-    const fetchQuotations = async ({
+    const [beginQuotationsRead, cancelQuotationsRead] = useLatestRead();
+    const fetchQuotations = useCallback(async ({
                                        pageValue = page,
-                                       keywordValue = keyword,
+                                       keywordValue = appliedKeyword,
                                        statusValue = status,
                                        currencyValue = currency,
                                        validityValue = validity,
                                        followUpValue = followUp,
                                    } = {}) => {
+        const signal = beginQuotationsRead();
         try {
             setLoading(true);
             setError("");
@@ -188,7 +192,8 @@ const QuotationHistory = () => {
             if (validityValue) params.validity = validityValue;
             if (followUpValue) params.followUp = followUpValue;
 
-            const response = await api.get("/quotations", { params });
+            const response = await api.get("/quotations", { signal, params });
+            if (signal.aborted) return;
 
             setQuotations(response.data.quotations || []);
             setPagination({
@@ -197,33 +202,27 @@ const QuotationHistory = () => {
                 totalQuotations: response.data.totalQuotations || 0,
             });
         } catch (err) {
+            if (signal.aborted) return;
             setError(
                 err.response?.data?.message ||
                 err.response?.data?.error ||
                 "Failed to fetch quotations."
             );
         } finally {
-            setLoading(false);
+            if (!signal.aborted) {
+                setLoading(false);
+            }
         }
-    };
+    }, [page, appliedKeyword, status, currency, validity, followUp, beginQuotationsRead]);
 
-    useEffect(() => {
-        fetchQuotations({ pageValue: page });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [page, status, currency, validity, followUp]);
+    useEffect(() => deferRead(fetchQuotations, cancelQuotationsRead), [fetchQuotations, cancelQuotationsRead]);
 
     const handleSearch = (e) => {
         e.preventDefault();
 
         setPage(1);
-        fetchQuotations({
-            pageValue: 1,
-            keywordValue: keyword,
-            statusValue: status,
-            currencyValue: currency,
-            validityValue: validity,
-            followUpValue: followUp,
-        });
+        setAppliedKeyword(keyword);
+        if (page === 1 && appliedKeyword === keyword) fetchQuotations();
     };
 
     const handleResetFilters = () => {
@@ -234,14 +233,8 @@ const QuotationHistory = () => {
         setFollowUp("");
         setPage(1);
 
-        fetchQuotations({
-            pageValue: 1,
-            keywordValue: "",
-            statusValue: "",
-            currencyValue: "",
-            validityValue: "",
-            followUpValue: "",
-        });
+        setAppliedKeyword("");
+        if (page === 1 && !appliedKeyword && !status && !currency && !validity && !followUp) fetchQuotations();
     };
 
     const handleDownloadPdf = async (quotation) => {

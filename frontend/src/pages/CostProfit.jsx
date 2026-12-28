@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FaEdit, FaHistory, FaMoneyBillWave, FaPlus, FaSearch, FaTrash } from "react-icons/fa";
@@ -65,7 +66,6 @@ const CostProfit = () => {
     const [payables, setPayables] = useState({ items: [], total: 0, limit: 25, page: 1, pages: 0, totalsByCurrency: [] });
     const [payablesFilter, setPayablesFilter] = useState("due7");
     const [payablesPage, setPayablesPage] = useState(1);
-    const [payablesLoading, setPayablesLoading] = useState(false);
     const [payablesError, setPayablesError] = useState("");
     const overviewKey = `${type}/${recordId}`;
     const overview = loadedOverview.key === overviewKey ? loadedOverview.data : null;
@@ -120,14 +120,14 @@ const CostProfit = () => {
         return () => { cancelled = true; };
     }, [type, recordId, reloadKey]);
 
+    const { loading: payablesLoading, finish: finishPayablesRequest } = useRequestProgress(JSON.stringify([type, reloadKey, payablesFilter, payablesPage]), type === "booking");
+
     useEffect(() => {
         if (type !== "booking") return;
-        let cancelled = false;
-        setPayablesLoading(true);
-        setPayablesError("");
-        api.get("/finance/costs/schedule", { params: { filter: payablesFilter, page: payablesPage } })
+        const controller = new AbortController();
+        api.get("/finance/costs/schedule", { signal: controller.signal, params: { filter: payablesFilter, page: payablesPage } })
             .then(({ data }) => {
-                if (cancelled) return;
+                if (controller.signal.aborted) return;
                 if (payablesPage > Math.max(1, data.pages)) {
                     setPayablesPage(Math.max(1, data.pages));
                     return;
@@ -136,11 +136,11 @@ const CostProfit = () => {
                 setPayablesError("");
             })
             .catch((requestError) => {
-                if (!cancelled) setPayablesError(requestError.response?.data?.message || "Could not load supplier payments.");
+                if (!controller.signal.aborted) setPayablesError(requestError.response?.data?.message || "Could not load supplier payments.");
             })
-            .finally(() => { if (!cancelled) setPayablesLoading(false); });
-        return () => { cancelled = true; };
-    }, [type, reloadKey, payablesFilter, payablesPage]);
+            .finally(() => { if (!controller.signal.aborted) finishPayablesRequest(); });
+        return () => controller.abort();
+    }, [type, reloadKey, payablesFilter, payablesPage, finishPayablesRequest]);
 
     useEffect(() => {
         if (paymentCostId) paymentPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });

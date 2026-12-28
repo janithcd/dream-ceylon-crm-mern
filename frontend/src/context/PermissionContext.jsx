@@ -1,7 +1,5 @@
 import {
-    createContext,
     useCallback,
-    useContext,
     useEffect,
     useMemo,
     useState,
@@ -9,7 +7,7 @@ import {
 
 import api from "../api/axios";
 
-const PermissionContext = createContext(null);
+import { PermissionContext } from "./usePermissions";
 
 const normalizeRole = (value) =>
     String(value || "")
@@ -172,16 +170,4 @@ export const PermissionProvider = ({ children }) => {
             {children}
         </PermissionContext.Provider>
     );
-};
-
-export const usePermissions = () => {
-    const context = useContext(PermissionContext);
-
-    if (!context) {
-        throw new Error(
-            "usePermissions must be used inside PermissionProvider."
-        );
-    }
-
-    return context;
 };

@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FaLifeRing, FaSyncAlt } from "react-icons/fa";
@@ -31,23 +32,25 @@ const TripSupport = () => {
             return params;
         }, { replace: true });
     };
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [requestErrorMessage, setError] = useState("");
+
+    const requestKey = JSON.stringify([filter, page, reloadKey]);
+    const { loading, finish: finishRequest } = useRequestProgress(requestKey);
+    const error = loading ? "" : requestErrorMessage;
 
     useEffect(() => {
-        let active = true;
-        setLoading(true);
+        const controller = new AbortController();
         api.get(filter === "attention" ? "/bookings/trip-support/attention" : "/bookings/trip-support",
-            { params: filter === "attention" ? { page } : { filter, page } })
+            { signal: controller.signal, params: filter === "attention" ? { page } : { filter, page } })
             .then(({ data: result }) => {
-                if (!active) return;
-                if (page > result.pages) { setPage(result.pages); return; }
+                if (controller.signal.aborted) return;
+                if (page > Math.max(1, result.pages)) { setPage(Math.max(1, result.pages)); return; }
                 setData(result); setError("");
             })
-            .catch((err) => { if (active) { setData(null); setError(err.response?.data?.message || "Could not load trip support."); } })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [filter, page, reloadKey]);
+            .catch((err) => { if (!controller.signal.aborted) { setData(null); setError(err.response?.data?.message || "Could not load trip support."); } })
+            .finally(() => { if (!controller.signal.aborted) finishRequest(); });
+        return () => controller.abort();
+    }, [filter, page, reloadKey, finishRequest]);
 
     const refresh = () => setReloadKey((value) => value + 1);
     const visibleData = data?.filter === filter ? data : null;

@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import { FaEdit, FaPlus, FaSearch, FaTrash } from "react-icons/fa";
 import api from "../api/axios";
@@ -33,43 +34,47 @@ const Vehicles = () => {
     const [totalPages, setTotalPages] = useState(1);
     const [totalVehicles, setTotalVehicles] = useState(0);
 
-    const [loading, setLoading] = useState(false);
+    const [refreshKey, setRefreshKey] = useState(0);
     const [formLoading, setFormLoading] = useState(false);
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
 
     const vehicleOptions = ["Car", "SUV", "Van", "Mini Bus", "Bus", "Other"];
 
-    const fetchVehicles = async () => {
-        try {
-            setLoading(true);
-            setError("");
-
-            const params = {
-                page,
-                limit: 5,
-            };
-
-            if (keyword) params.keyword = keyword;
-            if (vehicleType) params.type = vehicleType;
-            if (status) params.status = status;
-            if (isFeatured !== "") params.isFeatured = isFeatured;
-
-            const response = await api.get("/vehicles", { params });
-
-            setVehicles(response.data.vehicles || []);
-            setTotalPages(response.data.totalPages || 1);
-            setTotalVehicles(response.data.totalVehicles || 0);
-        } catch (err) {
-            setError(err.response?.data?.message || "Failed to load vehicles");
-        } finally {
-            setLoading(false);
-        }
-    };
+    const { loading, finish: finishRequest } = useRequestProgress(JSON.stringify([page, keyword, vehicleType, status, isFeatured, refreshKey]));
+    const fetchVehicles = () => { setRefreshKey((value) => value + 1); };
 
     useEffect(() => {
-        fetchVehicles();
-    }, [page, keyword, vehicleType, status, isFeatured]);
+        const controller = new AbortController();
+        const load = async () => {
+            try {
+                const params = {
+                    page,
+                    limit: 5,
+                };
+
+                if (keyword) params.keyword = keyword;
+                if (vehicleType) params.type = vehicleType;
+                if (status) params.status = status;
+                if (isFeatured !== "") params.isFeatured = isFeatured;
+
+                const response = await api.get("/vehicles", { params, signal: controller.signal });
+                if (controller.signal.aborted) return;
+                setError("");
+
+                setVehicles(response.data.vehicles || []);
+                setTotalPages(response.data.totalPages || 1);
+                setTotalVehicles(response.data.totalVehicles || 0);
+            } catch (err) {
+                if (controller.signal.aborted) return;
+                setError(err.response?.data?.message || "Failed to load vehicles");
+            } finally {
+                if (!controller.signal.aborted) finishRequest();
+            }
+        };
+        load();
+        return () => controller.abort();
+    }, [page, keyword, vehicleType, status, isFeatured, refreshKey, finishRequest]);
 
     const textToArray = (text) => {
         return text

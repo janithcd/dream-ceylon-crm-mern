@@ -1,3 +1,4 @@
+const { readCatalogQuery, pickCatalogUpdate, sendCatalogError } = require("../utils/catalogRequest");
 const TourPackage = require(
     "../models/TourPackage"
 );
@@ -289,13 +290,7 @@ const createPackage = async (
             populatedPackage
         );
     } catch (error) {
-        res.status(500).json({
-            message:
-                "Server error",
-
-            error:
-            error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -312,7 +307,7 @@ const getPackages = async (
             isFeatured,
             page = 1,
             limit = 10,
-        } = req.query;
+        } = readCatalogQuery(req.query, 10);
 
         if (
             tourType &&
@@ -440,13 +435,7 @@ const getPackages = async (
             totalPackages,
         });
     } catch (error) {
-        res.status(500).json({
-            message:
-                "Server error",
-
-            error:
-            error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -478,13 +467,7 @@ const getPackageById = async (
             tourPackage
         );
     } catch (error) {
-        res.status(500).json({
-            message:
-                "Server error",
-
-            error:
-            error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -582,7 +565,7 @@ const updatePackage = async (
         }
 
         const updateData = {
-            ...req.body,
+            ...pickCatalogUpdate(req.body, ["title", "tourType", "durationDays", "durationHours", "category", "overview", "highlights", "destinations", "startLocation", "endLocation", "pickupAvailable", "pickupDetails", "startTime", "returnTime", "priceFrom", "currency", "pricingBasis", "minTravelers", "maxTravelers", "inclusions", "exclusions", "itinerary", "imageUrl", "isFeatured", "status"]),
 
             tourType:
             resolvedTourType,
@@ -604,7 +587,7 @@ const updatePackage = async (
             await TourPackage
                 .findByIdAndUpdate(
                     req.params.id,
-                    updateData,
+                    { $set: updateData },
                     {
                         new: true,
                         runValidators:
@@ -620,13 +603,7 @@ const updatePackage = async (
             updatedPackage
         );
     } catch (error) {
-        res.status(500).json({
-            message:
-                "Server error",
-
-            error:
-            error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 
@@ -658,13 +635,7 @@ const deletePackage = async (
                 "Package deleted successfully",
         });
     } catch (error) {
-        res.status(500).json({
-            message:
-                "Server error",
-
-            error:
-            error.message,
-        });
+        return sendCatalogError(res, error, "Server error");
     }
 };
 

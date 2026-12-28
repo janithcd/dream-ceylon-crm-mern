@@ -11,19 +11,18 @@ const periods = [
 
 const LeadInsights = () => {
     const [window, setWindow] = useState("90");
-    const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [result, setResult] = useState(null);
+    const current = result?.window === window ? result : null;
+    const data = current?.data || null;
+    const error = current?.error || "";
+    const loading = !current;
 
     useEffect(() => {
-        let active = true;
-        setLoading(true);
-        setError("");
-        api.get("/inquiries/insights", { params: { window } })
-            .then(({ data: result }) => { if (active) setData(result); })
-            .catch((err) => { if (active) setError(err.response?.data?.message || "Failed to load lead insights."); })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
+        const controller = new AbortController();
+        api.get("/inquiries/insights", { params: { window }, signal: controller.signal })
+            .then(({ data }) => { if (!controller.signal.aborted) setResult({ window, data }); })
+            .catch((err) => { if (!controller.signal.aborted) setResult({ window, error: err.response?.data?.message || "Failed to load lead insights." }); });
+        return () => controller.abort();
     }, [window]);
 
     const summary = data?.summary;
@@ -36,7 +35,7 @@ const LeadInsights = () => {
                 </div>
                 <div className="d-flex gap-2 align-items-center">
                     <label htmlFor="lead-insights-window" className="visually-hidden">Inquiry period</label>
-                    <select id="lead-insights-window" className="form-select" value={window} onChange={(event) => setWindow(event.target.value)}>
+                    <select id="lead-insights-window" className="form-select" value={window} onChange={(event) => { setResult(null); setWindow(event.target.value); }}>
                         {periods.map((period) => <option value={period.value} key={period.value}>{period.label}</option>)}
                     </select>
                     <Link to="/inquiries" className="btn btn-outline-primary text-nowrap">Inquiries</Link>

@@ -32,7 +32,7 @@ import {
     FaWallet,
 } from "react-icons/fa";
 
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import PermissionGuard from "../components/PermissionGuard";
 import TaskAlert from "../components/TaskAlert";
 import LeadAlert from "../components/LeadAlert";

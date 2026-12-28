@@ -6,7 +6,7 @@ import BookingHotelsModal from "../components/BookingHotelsModal";
 import HotelSupplierEmailModal from "../components/HotelSupplierEmailModal";
 import SupplierContactModal from "../components/SupplierContactModal";
 import BookingTransportModal from "../components/BookingTransportModal";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
 
 const emptyData = {

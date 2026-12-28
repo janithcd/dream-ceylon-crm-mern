@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useState } from "react";
 import {
     FaClock,
@@ -79,70 +80,71 @@ const Packages = () => {
     const [totalPages, setTotalPages] = useState(1);
     const [totalPackages, setTotalPackages] = useState(0);
 
-    const [loading, setLoading] = useState(false);
+    const [refreshKey, setRefreshKey] = useState(0);
     const [formLoading, setFormLoading] = useState(false);
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
 
-    const fetchDestinations = async () => {
-        try {
-            const response = await api.get("/destinations", {
-                params: {
-                    limit: 100,
-                    status: "Active",
-                },
-            });
 
-            setDestinations(response.data.destinations || []);
-        } catch (err) {
-            console.error("Failed to load destinations", err);
-        }
-    };
-
-    const fetchPackages = async () => {
-        try {
-            setLoading(true);
-            setError("");
-
-            const params = {
-                page,
-                limit: 5,
-            };
-
-            if (keyword) params.keyword = keyword;
-            if (tourTypeFilter) params.tourType = tourTypeFilter;
-            if (category) params.category = category;
-            if (status) params.status = status;
-            if (isFeatured !== "") params.isFeatured = isFeatured;
-
-            const response = await api.get("/packages", { params });
-
-            setPackages(response.data.packages || []);
-            setTotalPages(Math.max(response.data.totalPages || 1, 1));
-            setTotalPackages(response.data.totalPackages || 0);
-        } catch (err) {
-            setError(
-                err.response?.data?.message || "Failed to load packages"
-            );
-        } finally {
-            setLoading(false);
-        }
-    };
+    const { loading, finish: finishRequest } = useRequestProgress(JSON.stringify([page, keyword, tourTypeFilter, category, status, isFeatured, refreshKey]));
+    const fetchPackages = () => { setRefreshKey((value) => value + 1); };
 
     useEffect(() => {
-        fetchDestinations();
+        const controller = new AbortController();
+        const load = async () => {
+            try {
+                const response = await api.get("/destinations", {
+                    signal: controller.signal,
+                    params: {
+                        limit: 100,
+                        status: "Active",
+                    },
+                });
+
+                if (controller.signal.aborted) return;
+                setDestinations(response.data.destinations || []);
+            } catch (err) {
+                if (!controller.signal.aborted) console.error("Failed to load destinations", err);
+            }
+        };
+        load();
+        return () => controller.abort();
     }, []);
 
     useEffect(() => {
-        fetchPackages();
-    }, [
-        page,
-        keyword,
-        tourTypeFilter,
-        category,
-        status,
-        isFeatured,
-    ]);
+        const controller = new AbortController();
+        const load = async () => {
+            try {
+                const params = {
+                    page,
+                    limit: 5,
+                };
+
+                if (keyword) params.keyword = keyword;
+                if (tourTypeFilter) params.tourType = tourTypeFilter;
+                if (category) params.category = category;
+                if (status) params.status = status;
+                if (isFeatured !== "") params.isFeatured = isFeatured;
+
+                const response = await api.get("/packages", { params, signal: controller.signal });
+                if (controller.signal.aborted) return;
+                setError("");
+
+                setPackages(response.data.packages || []);
+                setTotalPages(Math.max(response.data.totalPages || 1, 1));
+                setTotalPackages(response.data.totalPackages || 0);
+            } catch (err) {
+                if (controller.signal.aborted) return;
+                setError(
+                    err.response?.data?.message || "Failed to load packages"
+                );
+            } finally {
+                if (!controller.signal.aborted) finishRequest();
+            }
+        };
+        load();
+        return () => controller.abort();
+    }, [page, keyword, tourTypeFilter, category, status, isFeatured, refreshKey, finishRequest]);
 
     const textToArray = (text) => {
         return String(text || "")

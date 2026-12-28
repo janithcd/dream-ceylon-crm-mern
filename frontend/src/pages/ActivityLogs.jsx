@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { deferRead, useLatestRead } from "../hooks/useLatestRead";
+import { useCallback, useEffect, useState } from "react";
 import {
     FaCalendarAlt,
     FaCalendarDay,
@@ -257,25 +258,33 @@ const ActivityLogs = () => {
     const moduleStats = summaryData?.moduleStats || [];
     const actionStats = summaryData?.actionStats || [];
 
-    const fetchSummary = async () => {
+    const [beginSummaryRead, cancelSummaryRead] = useLatestRead();
+    const fetchSummary = useCallback(async () => {
+        const signal = beginSummaryRead();
         try {
             setSummaryLoading(true);
 
-            const response = await api.get("/activity-logs/summary");
+            const response = await api.get("/activity-logs/summary", { signal });
+            if (signal.aborted) return;
 
             setSummaryData(response.data);
         } catch (err) {
+            if (signal.aborted) return;
             setError(
                 err.response?.data?.message ||
                 err.response?.data?.error ||
                 "Failed to load activity summary."
             );
         } finally {
-            setSummaryLoading(false);
+            if (!signal.aborted) {
+                setSummaryLoading(false);
+            }
         }
-    };
+    }, [beginSummaryRead]);
 
-    const fetchLogs = async () => {
+    const [beginLogsRead, cancelLogsRead] = useLatestRead();
+    const fetchLogs = useCallback(async () => {
+        const signal = beginLogsRead();
         try {
             setLoading(true);
             setError("");
@@ -291,31 +300,31 @@ const ActivityLogs = () => {
                 }
             });
 
-            const response = await api.get("/activity-logs", {
+            const response = await api.get("/activity-logs", { signal,
                 params,
             });
+            if (signal.aborted) return;
 
             setLogs(response.data.logs || []);
             setTotalPages(response.data.totalPages || 1);
             setTotalLogs(response.data.totalLogs || 0);
         } catch (err) {
+            if (signal.aborted) return;
             setError(
                 err.response?.data?.message ||
                 err.response?.data?.error ||
                 "Failed to load activity logs."
             );
         } finally {
-            setLoading(false);
+            if (!signal.aborted) {
+                setLoading(false);
+            }
         }
-    };
+    }, [page, activeFilters, beginLogsRead]);
 
-    useEffect(() => {
-        fetchSummary();
-    }, []);
+    useEffect(() => deferRead(fetchSummary, cancelSummaryRead), [fetchSummary, cancelSummaryRead]);
 
-    useEffect(() => {
-        fetchLogs();
-    }, [page, activeFilters]);
+    useEffect(() => deferRead(fetchLogs, cancelLogsRead), [fetchLogs, cancelLogsRead]);
 
     const handleFilterChange = (e) => {
         const { name, value } = e.target;

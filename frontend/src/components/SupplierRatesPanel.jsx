@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import PermissionGuard from "./PermissionGuard";
@@ -30,8 +31,7 @@ const SupplierRatesPanel = ({ supplier, onClose }) => {
     const [pages, setPages] = useState(0);
     const [total, setTotal] = useState(0);
     const [refreshKey, setRefreshKey] = useState(0);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [requestErrorMessage, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [showForm, setShowForm] = useState(false);
     const [form, setForm] = useState(() => blank(supplier.category));
@@ -41,19 +41,23 @@ const SupplierRatesPanel = ({ supplier, onClose }) => {
     const panelRef = useRef(null);
 
     useEffect(() => { panelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, []);
+    const requestKey = JSON.stringify([supplier._id, status, timing, page, refreshKey]);
+    const { loading, finish: finishRequest } = useRequestProgress(requestKey);
+    const error = loading ? "" : requestErrorMessage;
+
     useEffect(() => {
-        let active = true;
-        setLoading(true); setError("");
-        api.get(`/suppliers/${supplier._id}/rates`, { params: { status, timing, page, limit: 20 } })
+        const controller = new AbortController();
+        api.get(`/suppliers/${supplier._id}/rates`, { signal: controller.signal, params: { status, timing, page, limit: 20 } })
             .then(({ data }) => {
-                if (!active) return;
+                if (controller.signal.aborted) return;
+                setError("");
                 if (page > Math.max(1, data.pages)) { setPage(Math.max(1, data.pages)); return; }
                 setItems(data.items); setTotal(data.total); setPages(data.pages);
             })
-            .catch((err) => { if (active) setError(err.response?.data?.message || "Could not load supplier rates."); })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [supplier._id, status, timing, page, refreshKey]);
+            .catch((err) => { if (!controller.signal.aborted) setError(err.response?.data?.message || "Could not load supplier rates."); })
+            .finally(() => { if (!controller.signal.aborted) finishRequest(); });
+        return () => controller.abort();
+    }, [supplier._id, status, timing, page, refreshKey, finishRequest]);
 
     const open = (rate = null) => {
         setEditing(rate ? { id: rate._id, version: rate.__v } : null);

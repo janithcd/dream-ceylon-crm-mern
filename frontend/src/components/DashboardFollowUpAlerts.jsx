@@ -1,5 +1,6 @@
+import { deferRead, useLatestRead } from "../hooks/useLatestRead";
 import { formatCalendarDate, toCalendarDateInput, todayCalendarDate } from "../utils/calendarDate";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     FaArrowRight,
     FaBell,
@@ -10,7 +11,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
 import PermissionGuard from "./PermissionGuard";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 
 const priorityOrder = {
     Urgent: 1,
@@ -128,25 +129,28 @@ const DashboardFollowUpAlerts = () => {
             .slice(0, 6);
     };
 
-    const fetchFollowUpAlerts = async () => {
+    const [beginFollowUpAlertsRead, cancelFollowUpAlertsRead] = useLatestRead();
+    const fetchFollowUpAlerts = useCallback(async () => {
+        const signal = beginFollowUpAlertsRead();
         try {
             setLoading(true);
             setError("");
 
-            const summaryResponse = await api.get("/follow-ups/summary", {
+            const summaryResponse = await api.get("/follow-ups/summary", { signal,
                 params: { owner: "attention" },
             });
+            if (signal.aborted) return;
 
             const [overdueResponse, todayResponse, urgentResponse] =
                 await Promise.all([
-                    api.get("/follow-ups", {
+                    api.get("/follow-ups", { signal,
                         params: {
                             dateFilter: "overdue",
                             owner: "attention",
                             limit: 5,
                         },
                     }),
-                    api.get("/follow-ups", {
+                    api.get("/follow-ups", { signal,
                         params: {
                             dateFilter: "today",
                             owner: "attention",
@@ -154,7 +158,7 @@ const DashboardFollowUpAlerts = () => {
                             limit: 5,
                         },
                     }),
-                    api.get("/follow-ups", {
+                    api.get("/follow-ups", { signal,
                         params: {
                             status: "Pending",
                             priority: "Urgent",
@@ -163,6 +167,7 @@ const DashboardFollowUpAlerts = () => {
                         },
                     }),
                 ]);
+            if (signal.aborted) return;
 
             setSummary(summaryResponse.data || {});
 
@@ -174,22 +179,22 @@ const DashboardFollowUpAlerts = () => {
 
             setImportantFollowUps(merged);
         } catch (err) {
+            if (signal.aborted) return;
             setError(
                 err.response?.data?.message ||
                 err.response?.data?.error ||
                 "Failed to load follow-up alerts."
             );
         } finally {
-            setLoading(false);
+            if (!signal.aborted) {
+                setLoading(false);
+            }
         }
-    };
+    }, [beginFollowUpAlertsRead]);
 
     useEffect(() => {
-        if (!permissionsLoading && canViewFollowUps) {
-            fetchFollowUpAlerts();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [permissionsLoading, canViewFollowUps]);
+        if (!permissionsLoading && canViewFollowUps) return deferRead(fetchFollowUpAlerts, cancelFollowUpAlertsRead);
+    }, [permissionsLoading, canViewFollowUps, fetchFollowUpAlerts, cancelFollowUpAlertsRead]);
 
     const handleComplete = async (followUp) => {
         const confirmComplete = window.confirm(

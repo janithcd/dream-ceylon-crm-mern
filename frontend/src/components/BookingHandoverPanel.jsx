@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { notifyHandoverChanged } from "../utils/handoverEvents";
 
 const formatTime = (value) => new Date(value).toLocaleString("en-GB", { timeZone: "Asia/Colombo",

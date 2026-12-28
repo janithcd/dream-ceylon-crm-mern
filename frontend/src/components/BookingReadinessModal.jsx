@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FaCheckCircle, FaExclamationCircle, FaInfoCircle, FaSyncAlt } from "react-icons/fa";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate } from "../utils/calendarDate";
 import { getBookingReadiness } from "../utils/bookingReadiness";
 

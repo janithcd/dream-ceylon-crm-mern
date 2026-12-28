@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import { buildWhatsAppUrl } from "../utils/whatsappFollowUp";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, todayCalendarDate, toCalendarDateInput } from "../utils/calendarDate";
 import { notifyRecoveryChanged } from "../utils/recoveryEvents";
 

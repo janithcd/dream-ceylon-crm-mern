@@ -1,3 +1,4 @@
+const { readCatalogQuery, sendCatalogError } = require("../utils/catalogRequest");
 const Destination = require(
     "../models/Destination"
 );
@@ -197,13 +198,7 @@ const getPublicHomeData = async (
             featuredVehicles,
         });
     } catch (error) {
-        res.status(500).json({
-            message:
-                "Failed to fetch public homepage data",
-
-            error:
-            error.message,
-        });
+        return sendCatalogError(res, error, "Failed to fetch public homepage data");
     }
 };
 
@@ -218,7 +213,7 @@ const getPublicDestinations = async (
             isPopular,
             page = 1,
             limit = 12,
-        } = req.query;
+        } = readCatalogQuery(req.query, 12);
 
         const query = {
             status: "Active",
@@ -333,13 +328,7 @@ const getPublicDestinations = async (
             totalDestinations,
         });
     } catch (error) {
-        res.status(500).json({
-            message:
-                "Failed to fetch public destinations",
-
-            error:
-            error.message,
-        });
+        return sendCatalogError(res, error, "Failed to fetch public destinations");
     }
 };
 
@@ -375,13 +364,7 @@ const getPublicDestinationById =
                 destination
             );
         } catch (error) {
-            res.status(500).json({
-                message:
-                    "Failed to fetch public destination",
-
-                error:
-                error.message,
-            });
+            return sendCatalogError(res, error, "Failed to fetch public destination");
         }
     };
 
@@ -397,7 +380,7 @@ const getPublicPackages = async (
             isFeatured,
             page = 1,
             limit = 12,
-        } = req.query;
+        } = readCatalogQuery(req.query, 12);
 
         if (
             tourType &&
@@ -535,13 +518,7 @@ const getPublicPackages = async (
             totalPackages,
         });
     } catch (error) {
-        res.status(500).json({
-            message:
-                "Failed to fetch public packages",
-
-            error:
-            error.message,
-        });
+        return sendCatalogError(res, error, "Failed to fetch public packages");
     }
 };
 
@@ -581,13 +558,7 @@ const getPublicPackageById =
                 tourPackage
             );
         } catch (error) {
-            res.status(500).json({
-                message:
-                    "Failed to fetch public package",
-
-                error:
-                error.message,
-            });
+            return sendCatalogError(res, error, "Failed to fetch public package");
         }
     };
 
@@ -601,7 +572,7 @@ const getPublicVehicles = async (
             isFeatured,
             page = 1,
             limit = 12,
-        } = req.query;
+        } = readCatalogQuery(req.query, 12);
 
         const query = {
             status: "Active",
@@ -674,13 +645,7 @@ const getPublicVehicles = async (
             totalVehicles,
         });
     } catch (error) {
-        res.status(500).json({
-            message:
-                "Failed to fetch public vehicles",
-
-            error:
-            error.message,
-        });
+        return sendCatalogError(res, error, "Failed to fetch public vehicles");
     }
 };
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { FaClipboardCheck } from "react-icons/fa";
 import api from "../api/axios";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { PRE_ARRIVAL_CHANGED_EVENT } from "../utils/preArrivalEvents";
 
 const REFRESH_INTERVAL = 5 * 60 * 1000;

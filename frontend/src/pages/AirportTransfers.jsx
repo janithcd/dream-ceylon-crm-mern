@@ -4,7 +4,7 @@ import { FaPlane, FaSyncAlt, FaWhatsapp } from "react-icons/fa";
 import api from "../api/axios";
 import BookingTransportModal from "../components/BookingTransportModal";
 import GuestTransferMessageModal from "../components/GuestTransferMessageModal";
-import { usePermissions } from "../context/PermissionContext";
+import { usePermissions } from "../context/usePermissions";
 import { formatCalendarDate, todayCalendarDate } from "../utils/calendarDate";
 
 const initialFilters = () => {

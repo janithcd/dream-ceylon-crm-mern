@@ -1,3 +1,4 @@
+import { useRequestProgress } from "../hooks/useRequestProgress";
 import { formatCalendarDate, todayCalendarDate } from "../utils/calendarDate";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -139,24 +140,27 @@ const EmptyChart = ({ message = "No chart data available yet." }) => {
 };
 
 const PaymentReports = () => {
-    const [report, setReport] = useState(null);
+    const [loadedReport, setReport] = useState(null);
     const [filters, setFilters] = useState(initialFilters);
     const [activeFilters, setActiveFilters] = useState(initialFilters);
 
     const [page, setPage] = useState(1);
-    const [loading, setLoading] = useState(false);
+    const [refreshKey, setRefreshKey] = useState(0);
     const [receiptLoadingId, setReceiptLoadingId] = useState("");
     const [exportLoading, setExportLoading] = useState(false);
     const [registerReloadKey, setRegisterReloadKey] = useState(0);
 
     const [error, setError] = useState("");
 
+    const { loading, finish: finishRequest } = useRequestProgress(JSON.stringify([page, activeFilters, refreshKey]));
+    const fetchReport = () => { setRefreshKey((value) => value + 1); };
+    const report = loading ? null : loadedReport;
     const summary = report?.summary || {};
     const summaryByCurrency = report?.summaryByCurrency || [];
     const payments = report?.payments || [];
     const monthlyStats = report?.monthlyStats || [];
-    const methodStats = report?.methodStats || [];
-    const statusStats = report?.statusStats || [];
+    const methodStats = useMemo(() => report?.methodStats || [], [report]);
+    const statusStats = useMemo(() => report?.statusStats || [], [report]);
 
     const chartCurrency = activeFilters.currency;
 
@@ -178,40 +182,41 @@ const PaymentReports = () => {
             .filter((item) => item.value !== 0);
     }, [methodStats]);
 
-    const fetchReport = async () => {
-        try {
-            setLoading(true);
-            setError("");
-            setReport(null);
-
-            const params = {
-                page,
-                limit: 10,
-            };
-
-            Object.entries(activeFilters).forEach(([key, value]) => {
-                if (value) {
-                    params[key] = value;
-                }
-            });
-
-            const response = await api.get("/finance/reports/payments", { params });
-            setReport(response.data);
-        } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                err.response?.data?.error ||
-                "Failed to load payment report."
-            );
-        } finally {
-            setLoading(false);
-        }
-    };
 
     useEffect(() => {
-        fetchReport();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [page, activeFilters]);
+        const controller = new AbortController();
+        const load = async () => {
+            try {
+                const params = {
+                    page,
+                    limit: 10,
+                };
+
+                Object.entries(activeFilters).forEach(([key, value]) => {
+                    if (value) {
+                        params[key] = value;
+                    }
+                });
+
+                const response = await api.get("/finance/reports/payments", { params, signal: controller.signal });
+                if (controller.signal.aborted) return;
+                setError("");
+                setReport(response.data);
+            } catch (err) {
+                if (controller.signal.aborted) return;
+                setReport(null);
+                setError(
+                    err.response?.data?.message ||
+                    err.response?.data?.error ||
+                    "Failed to load payment report."
+                );
+            } finally {
+                if (!controller.signal.aborted) finishRequest();
+            }
+        };
+        load();
+        return () => controller.abort();
+    }, [page, activeFilters, refreshKey, finishRequest]);
 
     const handleFilterChange = (e) => {
         const { name, value } = e.target;
